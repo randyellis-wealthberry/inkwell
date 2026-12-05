@@ -123,6 +123,22 @@ test("once the Pro key is turned away, the other Pro desks aren't asked; other p
   assert.equal(out.desks[1].note, "Your Inkwell Pro subscription has ended.")
 })
 
+test("the key counts as accepted only when the desks service answered a Pro desk", async () => {
+  const pro = (r) => ({ id: "gmail", name: "Gmail", desk: "mail", plugin: S.PRO_PLUGIN, collect: async () => r })
+  const run = async (r) => S.proAccepted((await S.collectAll([pro(r)], {}, {})).desks)
+  assert.equal(await run({ state: "open", served: true }), true)
+  assert.equal(await run({ state: "closed", served: true }), true, "not connected yet is still an accepted key")
+  assert.equal(await run({ state: "closed", license: "expired" }), false)
+  assert.equal(await run({ state: "closed", license: "refused" }), false)
+  assert.equal(await run({ state: "offline" }), false)
+  assert.equal(await run({ state: "closed", note: "must use https" }), false, "a local refusal is not the service's answer")
+  assert.equal(await run({ state: "open", served: "yes" }), false, "only a real true counts")
+  const other = { id: "standup", name: "Standup", desk: "other", plugin: "/tmp/standup.js", collect: async () => ({ state: "open", served: true }) }
+  assert.equal(S.proAccepted((await S.collectAll([other], {}, {})).desks), false, "another plugin can't claim it")
+  const off = await S.collectAll([pro({ state: "open", served: true })], {}, { sources: { gmail: { enabled: false } } })
+  assert.equal(S.proAccepted(off.desks), false, "a desk turned off asked nothing")
+})
+
 test("plugins named in config load from an absolute path", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "inkwell-plugin-"))
   const file = path.join(dir, "p.js")

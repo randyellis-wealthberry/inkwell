@@ -38,6 +38,7 @@ test("a desk returns what the service shaped", async () => {
   try {
     const out = await sources[0].collect(ctx())
     assert.equal(out.state, "open")
+    assert.equal(out.served, true, "an answer from the service is marked served")
     assert.equal(out.sections[0].headline, "4 still unread")
     assert.equal(s.seen[0].path, "/desk/gmail")
     assert.equal(s.seen[0].auth, "Bearer test-key")

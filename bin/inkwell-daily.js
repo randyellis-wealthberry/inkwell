@@ -226,6 +226,7 @@ async function build(opt, cfg) {
   g.extras = await S.collectAll(sources, { key: key, from: Model.shiftDateKey(key, -6), to: key, net: !opt.offline, dataDir: DATA, cfg: cfg }, cfg)
   // "expired" or "refused" when the desks service turned the key away.
   g.proLicense = ((g.extras.desks || []).find(d => d.license) || {}).license || ""
+  g.proAccepted = S.proAccepted(g.extras.desks) || !!(cfg.developer && cfg.developer.pro)
   g.index = index
   g.previous = readJson(path.join(edDir, Model.shiftDateKey(editionKey, -1) + ".json"))
 
@@ -244,7 +245,9 @@ async function build(opt, cfg) {
   // The headshot portrait is parked; the front page carries the day's
   // picture and quote instead.
   const heads = Inspiration.settings(cfg)
-  g.portrait = g.proInstalled && heads.enabled ? await Inspiration.picture(key, heads.generator) : null
+  // The picture is Pro, and costs a generation, so it needs a key the desks
+  // service accepted this morning, not just a key saved on this machine.
+  g.portrait = g.proAccepted && heads.enabled ? await Inspiration.picture(key, heads.generator) : null
   if (g.portrait && g.portrait.problem) { log("picture: " + g.portrait.problem + " The front page goes without one."); g.portrait = null }
 
   const sideFile = path.join(edDir, editionKey + ".json")
