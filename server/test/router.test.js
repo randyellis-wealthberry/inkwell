@@ -352,6 +352,19 @@ test("an expired subscription says expired, and a key that was good drops its cu
   } finally { await s.close() }
 })
 
+test("an expired key is not counted as a guess, so a lapsed reader's address is never blocked", async () => {
+  const authGuard = createAuthGuard({ limit: 1, windowMs: 600000, now: () => 0 })
+  const licenses = scripted({
+    "lapsed-key": { ok: false, reason: "expired" },
+    "good-key": { ok: true, userId: "ink_ls_333333333333333333333333", plan: "subscription", major: null }
+  })
+  const s = await up(fake(), { licenses, authGuard })
+  try {
+    for (let i = 0; i < 5; i++) assert.equal((await get(s.base, "/status", "lapsed-key")).status, 401)
+    assert.equal((await get(s.base, "/status", "good-key")).status, 200)
+  } finally { await s.close() }
+})
+
 test("a Lemon Squeezy customer reads under their own user id", async () => {
   const seen = []
   const licenses = scripted({

@@ -467,6 +467,15 @@ test("an ended subscription or a refused key brings the Pro notice back, saying 
   assert.ok(refused.includes("Pro settings"))
 })
 
+test("a notice about the reader's own license stays off the web copy", () => {
+  const { webCopy } = require("../lib/web.js")
+  const lapsed = webCopy(renderEdition(compose(gathering({ proInstalled: true, proLicense: "expired" })))).html
+  assert.ok(!lapsed.includes("subscription has ended"))
+  assert.ok(!lapsed.includes('class="pro-preview"'))
+  const free = webCopy(renderEdition(compose(gathering()))).html
+  assert.ok(free.includes('class="pro-preview"'), "the generic preview is still public")
+})
+
 test("an installed Inkwell Pro takes the preview's place", () => {
   const html = renderEdition(compose(gathering({ proInstalled: true })))
   assert.ok(!html.includes('class="pro-preview"'))

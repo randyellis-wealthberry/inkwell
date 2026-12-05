@@ -675,7 +675,7 @@ function proCommand(opt, cfg) {
   if (sub === "status" || !sub) {
     const s = Pro.settings(DATA, cfg)
     if (!s.license) { process.stdout.write("Inkwell Pro is not activated. Run `inkwell-daily pro activate <your license key>`.\n"); process.exit(1) }
-    process.stdout.write("License: set (…" + s.license.slice(-4) + ")\nService: " + (s.url || "not set") + "\nDesks:   " + (s.licensed ? "on" : "off") + "\n")
+    process.stdout.write("License: set\nService: " + (s.url || "not set") + "\nDesks:   " + (s.licensed ? "on" : "off") + "\n")
     return
   }
   process.stderr.write("inkwell-daily: pro activate <key> [--url U] | pro status\n")

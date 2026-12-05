@@ -105,6 +105,16 @@ test("the desks run only when a license and a service are set", () => {
   assert.ok(on.every(s => s.plugin === "inkwell-pro"))
 })
 
+test("a third-party plugin's url never becomes the Pro service", () => {
+  delete process.env.INKWELL_PRO_API
+  delete process.env.INKWELL_PRO_LICENSE
+  const cfg = { sources: { standup: { url: "https://standup.example", license: "theirs" }, gmail: { proxyUrl: "https://desks.example", license: "k" } } }
+  const s = Pro.settings("/nonexistent/inkwell", cfg)
+  assert.equal(s.url, "https://desks.example")
+  assert.equal(s.license, "k")
+  assert.equal(Pro.settings("/nonexistent/inkwell", { sources: { standup: { url: "https://standup.example", license: "k" } } }).licensed, false)
+})
+
 test("activate writes pro.json at 0600 and keeps what else is there", () => {
   const fs = require("node:fs")
   const path = require("node:path")

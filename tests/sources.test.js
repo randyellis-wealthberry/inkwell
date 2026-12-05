@@ -109,6 +109,20 @@ test("a desk the license closed leads to the Pro settings, not a connect page", 
   assert.equal(junk.desks[0].license, "", "only the two known words get through")
 })
 
+test("once the Pro key is turned away, the other Pro desks aren't asked; other plugins still are", async () => {
+  let asked = 0
+  const pro = (id) => ({ id, name: id, desk: "other", plugin: S.PRO_PLUGIN, collect: async () => { asked++; return { state: "closed", license: "expired", sections: [{ kicker: id, headline: "Closed", note: "Your Inkwell Pro subscription has ended." }] } } })
+  let theirs = 0
+  const other = { id: "standup", name: "Standup", desk: "other", plugin: "/tmp/standup.js", collect: async () => { theirs++; return { state: "empty" } } }
+  const out = await S.collectAll([pro("gmail"), pro("slack"), pro("notion"), other], {}, {})
+  assert.equal(asked, 1)
+  assert.equal(theirs, 1)
+  assert.equal(out.desks.length, 4)
+  assert.deepEqual(out.desks.slice(0, 3).map(d => d.license), ["expired", "expired", "expired"])
+  assert.equal(out.desks[1].action.label, "Renew Inkwell Pro")
+  assert.equal(out.desks[1].note, "Your Inkwell Pro subscription has ended.")
+})
+
 test("plugins named in config load from an absolute path", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "inkwell-plugin-"))
   const file = path.join(dir, "p.js")

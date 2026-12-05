@@ -278,7 +278,9 @@ async function handle(req, res, deps) {
       entry.outcome = "license-unavailable"
       return send(res, 503, { ok: false, error: "license check unavailable" }, { "retry-after": "60" })
     }
-    deps.authGuard.fail(ip)
+    // An expired key is a real key from our store, so it is not a guess, and
+    // a lapsed reader's builds must not get their address blocked.
+    if (who.reason !== "expired") deps.authGuard.fail(ip)
     // A refused key drops its cached Composio session straight away, so a
     // revoked license stops reading on this instance before its TTL is up.
     // Other instances are covered by the ten-minute session lifetime.
