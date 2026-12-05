@@ -192,6 +192,17 @@ Not done yet, and each one matters:
 4. **A privacy line the reader can believe.** Their mail, messages and pages pass through this service and Composio. Say so in the paper's Privacy section, and turn on zero-data-retention for the project if you are promising it.
 5. **Set `INKWELL_SIGNING_SECRET`.** It signs the Connect links on the integrations page. Production refuses to start without it; without a stable value, every link dies on restart.
 6. **Keep the audit log.** It writes one line per request to stdout already. Ship it somewhere with a retention period, and keep the rule: never a body, a token, a license, or a subject.
+7. **Check the store in Lemon Squeezy's test mode, end to end.** Buy each plan once and confirm: the webhook's `meta.custom_data.claim` arrives and the app turns Pro on by itself; a cancelled subscription's key reads `expired`; a refund disables the key; a second purchase with the same email lands on the **same customer** (the "your connected accounts are kept" promise depends on it); a lifetime key on a newer major version gets `upgrade`. Lemon Squeezy can't reach `127.0.0.1`, so test against the deployed service or a tunnel.
+
+### Releasing a new major version (2.0, 3.0, …)
+
+Do these on the service **before** the new apps go out, or every new buyer's key is refused (an unknown variant is "not accepted", and counts against their address):
+
+1. Create the new lifetime variant (Pro 2) in Lemon Squeezy, with license keys on.
+2. Add `2:<variant id>` to `LEMONSQUEEZY_LIFETIME_VARIANTS`, keeping the old pairs.
+3. Point `LEMONSQUEEZY_CHECKOUT_LIFETIME` at the new variant.
+4. Create the upgrade discount in Lemon Squeezy, limited to the new variant and with a usage cap (one code goes to every older lifetime holder and can be passed around), and put it in `LEMONSQUEEZY_UPGRADE_DISCOUNT`.
+5. Only then bump `package.json` to the new major version and release **the app and the paper together**. The app checks the license with its own version and the paper reads the desks with its own; released apart, the menu can say "Upgrade needed" while the paper still prints the desks, or the other way round.
 
 ## Tests
 
