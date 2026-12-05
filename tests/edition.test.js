@@ -443,18 +443,49 @@ test("the index prints minutes as a number", () => {
   assert.ok(!html.includes("<b>3</b>") && !html.includes("<i>Lakeside"))
 })
 
-test("a free paper prints the Pro preview and its inactive CTA", () => {
+test("a free paper prints the Pro preview, and its button opens the app's Pro window", () => {
   const ed = compose(gathering())
   assert.equal(ed.pro.installed, false)
   assert.equal(ed.pro.cta, "Open the desks with Pro")
   const html = renderEdition(ed)
   assert.ok(html.includes('class="pro-preview"'))
   assert.ok(html.includes("Your other desks, set in type"))
-  assert.match(html, /<button[^>]*\bdisabled\b[^>]*>Open the desks with Pro<\/button>/)
+  assert.match(html, /<a class="btn pro-btn" id="add-desks" href="inkwell-daily:\/\/desks"[^>]*>Open the desks with Pro<\/a>/)
+  assert.ok(!/<button[^>]*add-desks/.test(html), "no disabled button any more")
   assert.ok(html.includes('data-paywall="inkwell-daily-pro"'))
   for (const name of ["The Mail Bag", "The City Desk", "The Notebook", "The Day Book", "The Project Desk"]) assert.ok(html.includes(name), name + " is previewed")
   assert.ok(html.includes("With Pro"))
-  assert.ok(html.includes("Coming soon"))
+  assert.ok(html.includes("In the Inkwell app"))
+  assert.ok(!html.includes("Coming soon"))
+})
+
+test("an ended subscription or a refused key brings the Pro notice back, saying which", () => {
+  const expired = renderEdition(compose(gathering({ proInstalled: true, proLicense: "expired" })))
+  assert.ok(expired.includes('class="pro-preview"'))
+  assert.ok(expired.includes('href="inkwell-daily://desks"') && expired.includes(">Renew Inkwell Pro</a>"))
+  assert.ok(renderEdition(compose(gathering({ proInstalled: true, proLicense: "upgrade" }))).includes(">Upgrade Inkwell Pro</a>"))
+  assert.ok(renderEdition(compose(gathering({ proInstalled: true, proLicense: "refused" }))).includes(">Check your Pro key</a>"))
+  assert.ok(expired.includes("Your Pro subscription has ended"))
+  assert.ok(expired.includes("Your connected accounts are kept."))
+  const refused = renderEdition(compose(gathering({ proInstalled: true, proLicense: "refused" })))
+  assert.ok(refused.includes("Your Pro key wasn&#39;t accepted") || refused.includes("Your Pro key wasn't accepted"))
+  assert.ok(refused.includes("Pro settings"))
+})
+
+test("an older lifetime key brings the notice back as an upgrade, kept off the web copy", () => {
+  const html = renderEdition(compose(gathering({ proInstalled: true, proLicense: "upgrade" })))
+  assert.ok(html.includes("Upgrade to keep your integrations"))
+  assert.ok(html.includes("for an earlier version of Inkwell"))
+  assert.ok(!webCopy(html).html.includes("Upgrade to keep your integrations"))
+})
+
+test("a notice about the reader's own license stays off the web copy", () => {
+  const { webCopy } = require("../lib/web.js")
+  const lapsed = webCopy(renderEdition(compose(gathering({ proInstalled: true, proLicense: "expired" })))).html
+  assert.ok(!lapsed.includes("subscription has ended"))
+  assert.ok(!lapsed.includes('class="pro-preview"'))
+  const free = webCopy(renderEdition(compose(gathering()))).html
+  assert.ok(free.includes('class="pro-preview"'), "the generic preview is still public")
 })
 
 test("an installed Inkwell Pro takes the preview's place", () => {
@@ -535,7 +566,8 @@ test("the web copy and the share card never carry a desk", () => {
 test("the free paper's web copy keeps the Pro preview", () => {
   const web = webCopy(renderEdition(compose(gathering()))).html
   assert.ok(web.includes("The Pro desks"))
-  assert.ok(web.includes("Coming soon"))
+  assert.ok(web.includes('<span class="btn pro-btn">Open the desks with Pro</span>'), "the button is plain text on the public copy")
+  assert.ok(!web.includes("inkwell-daily://desks"), "no link that only works on this Mac")
   assert.ok(!web.includes("pro:start"))
 })
 

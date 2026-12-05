@@ -3,7 +3,11 @@
 //   GET  /health                   no license, for a load balancer
 //   GET  /status?toolkit=gmail     { ok, connected, status }   — the Pro sheet
 //   POST /connect { toolkit }      { ok, url }                 — the Pro sheet
-//   GET  /desk/:id?to=&from=&tz=   one shaped desk             — inkwell-pro
+//   GET  /desk/:id?to=&from=&tz=   one shaped desk             — the paper's Pro desks
+//   GET  /license                  { ok, plan, major }         — the app's Pro badge
+//   GET  /plans                    { ok, plans: [{ id, url }] } — no license; the Buy buttons
+//   POST /webhooks/lemonsqueezy    signed by Lemon Squeezy; holds a bought key for its claim
+//   GET  /claim  (x-inkwell-claim) { ok, key } once            — no license; the app collects it
 //
 // The first two are the contract menubar/Sources/InkwellCore/HostedDeskClient.swift
 // already speaks; keep them in step with it. The third is new, for the plugin.
@@ -12,16 +16,18 @@
 // provider token, to the client. What goes back is only what the paper prints.
 
 import http from "node:http"
-import { randomBytes } from "node:crypto"
+import { randomBytes, createHmac, timingSafeEqual } from "node:crypto"
 import { pathToFileURL } from "node:url"
 
 import * as Desks from "./lib/desks.js"
 import * as J from "./lib/json.js"
 import { create as createComposio } from "./lib/composio.js"
-import { fromEnv, userId as licenseUserId } from "./lib/licenses.js"
+import { userId as licenseUserId } from "./lib/licenses.js"
+import { fromEnv as entitlementsFromEnv, allowsMajor } from "./lib/entitlements.js"
 import { mint, read } from "./lib/tokens.js"
 import { createLimiter, createAuthGuard } from "./lib/ratelimit.js"
 import { createAudit, silent } from "./lib/audit.js"
+import { create as createClaims, isClaim } from "./lib/claims.js"
 
 function today() { return new Date().toISOString().slice(0, 10) }
 
@@ -126,6 +132,58 @@ function readJson(req) {
     })
     req.on("error", reject)
   })
+}
+
+// The raw bytes of a body, for a signature over exactly what was sent.
+function readRaw(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0
+    const chunks = []
+    req.on("data", c => {
+      size += c.length
+      if (size > limit) { reject(new Error("body too large")); req.destroy(); return }
+      chunks.push(c)
+    })
+    req.on("end", () => resolve(Buffer.concat(chunks)))
+    req.on("error", reject)
+  })
+}
+
+// Lemon Squeezy signs each webhook: X-Signature is the hex HMAC-SHA256 of the
+// raw body with the webhook's signing secret.
+function signedBy(secret, raw, header) {
+  if (!secret || typeof header !== "string" || !/^[0-9a-f]+$/i.test(header)) return false
+  const want = createHmac("sha256", secret).update(raw).digest()
+  const got = Buffer.from(header, "hex")
+  return got.length === want.length && timingSafeEqual(got, want)
+}
+
+// The checkout links the app's Buy buttons open, from the environment. Only
+// https; the app adds its claim to whichever one the reader picks.
+function plansFrom(env) {
+  const out = []
+  for (const [id, name] of [["monthly", "LEMONSQUEEZY_CHECKOUT_MONTHLY"], ["yearly", "LEMONSQUEEZY_CHECKOUT_YEARLY"], ["lifetime", "LEMONSQUEEZY_CHECKOUT_LIFETIME"]]) {
+    const raw = String(env[name] || "").trim()
+    let u = null
+    try { u = new URL(raw) } catch (e) { u = null }
+    if (u && u.protocol === "https:") out.push({ id, url: u.toString() })
+  }
+  return out
+}
+
+// The major version of the Inkwell asking, from X-Inkwell-Version ("1.4.0").
+// Every release before the header existed was 1.x, so no header means 1.
+// The app reports this itself: a modified app could claim an older version,
+// which this can't prevent; it keeps honest clients on the plan they bought.
+function clientMajor(req) {
+  const m = String(req.headers["x-inkwell-version"] || "").trim().match(/^(\d{1,4})\./)
+  const n = m ? Number(m[1]) : 1
+  return n >= 1 ? n : 1
+}
+
+function positiveInt(v) {
+  const n = Number(v)
+  return Number.isSafeInteger(n) && n > 0 ? n : 0
 }
 
 // The Pro sheet's connection row. `status` values it knows: missing, ACTIVE,
@@ -260,6 +318,55 @@ async function handle(req, res, deps) {
     }
   }
 
+  // Public: what the Buy buttons open. No license, nothing private.
+  if (path === "/plans" && req.method === "GET") {
+    entry.outcome = "plans"
+    // `delivery`: whether a bought key comes back to the app by itself. Without
+    // the webhook, the app opens checkout and asks for the emailed key.
+    return send(res, 200, { ok: true, plans: deps.plans, delivery: !!(deps.webhookSecret && deps.storeId) })
+  }
+
+  // Lemon Squeezy, after a purchase. Only a correctly signed request is read;
+  // every signed one gets 200 so it isn't retried, whether or not it was for
+  // us. The key is never logged.
+  if (path === "/webhooks/lemonsqueezy" && req.method === "POST") {
+    if (!deps.webhookSecret) {
+      entry.outcome = "webhook-off"
+      return send(res, 503, { ok: false, error: "webhooks are not set up" })
+    }
+    let raw
+    try { raw = await readRaw(req, 256 * 1024) } catch (e) { return send(res, 413, { ok: false, error: "too large" }) }
+    if (!signedBy(deps.webhookSecret, raw, req.headers["x-signature"])) {
+      entry.outcome = "webhook-bad-signature"
+      return send(res, 401, { ok: false, error: "signature" })
+    }
+    let body
+    try { body = JSON.parse(raw.toString("utf8")) } catch (e) { return send(res, 400, { ok: false, error: "bad json" }) }
+    const meta = body && typeof body.meta === "object" && body.meta ? body.meta : {}
+    const event = String(meta.event_name || "").slice(0, 60)
+    entry.outcome = "webhook:" + (event || "unknown")
+    if (event === "license_key_created") {
+      const a = body.data && body.data.attributes && typeof body.data.attributes === "object" ? body.data.attributes : {}
+      const claim = meta.custom_data && typeof meta.custom_data === "object" ? meta.custom_data.claim : ""
+      if (deps.storeId && positiveInt(a.store_id) === deps.storeId && isClaim(claim) && typeof a.key === "string") {
+        if (deps.claims.hold(claim, a.key)) entry.outcome = "webhook:held"
+      } else {
+        entry.outcome = "webhook:ignored"
+      }
+    }
+    return send(res, 200, { ok: true })
+  }
+
+  // Public: the app collecting the key it bought. The claim travels in a
+  // header, not the URL, so it stays out of proxy logs.
+  if (path === "/claim" && req.method === "GET") {
+    const claim = String(req.headers["x-inkwell-claim"] || "")
+    if (!isClaim(claim)) return send(res, 400, { ok: false, error: "bad claim" })
+    const key = deps.claims.take(claim)
+    entry.outcome = key ? "claim-taken" : "claim-pending"
+    return key ? send(res, 200, { ok: true, key }) : send(res, 404, { ok: false, pending: true })
+  }
+
   // Refuse a repeated guess before spending anything on it.
   const wait = deps.authGuard.blocked(ip)
   if (wait) {
@@ -268,18 +375,38 @@ async function handle(req, res, deps) {
   }
 
   const given = bearer(req)
-  const who = deps.licenses.check(given)
+  const who = await deps.licenses.check(given)
   if (!who.ok) {
-    deps.authGuard.fail(ip)
+    // Lemon Squeezy could not be asked and this key has no good answer on
+    // file. That is our outage, not the reader's guess: no strike against
+    // the address, and a retry rather than a refusal.
+    if (who.reason === "unavailable") {
+      entry.outcome = "license-unavailable"
+      return send(res, 503, { ok: false, error: "license check unavailable" }, { "retry-after": "60" })
+    }
+    // An expired key is a real key from our store, so it is not a guess, and
+    // a lapsed reader's builds must not get their address blocked.
+    if (who.reason !== "expired") deps.authGuard.fail(ip)
     // A refused key drops its cached Composio session straight away, so a
     // revoked license stops reading on this instance before its TTL is up.
     // Other instances are covered by the ten-minute session lifetime.
-    if (given) deps.composio.forget(licenseUserId(given))
-    entry.outcome = "denied"
-    return send(res, 401, { ok: false, error: "license" })
+    if (who.formerUserId) deps.composio.forget(who.formerUserId)
+    else if (given) deps.composio.forget(licenseUserId(given))
+    entry.outcome = who.reason === "expired" ? "expired" : "denied"
+    return send(res, 401, { ok: false, error: who.reason === "expired" ? "expired" : "license" })
   }
   deps.authGuard.clear(ip)
   entry.user = who.userId
+
+  // A lifetime key opens the desks on its own major version only. The key is
+  // real (no strike against the address); it is for an older Inkwell.
+  const major = clientMajor(req)
+  // A key with no plan (the hand-made list on its own) is a comp.
+  const allowed = allowsMajor(Object.assign({}, who, { plan: who.plan || "comp" }), major)
+  if (!allowed && path !== "/license") {
+    entry.outcome = "upgrade"
+    return send(res, 403, { ok: false, error: "upgrade", licensed: who.major, needed: major })
+  }
 
   // One budget per license, covering every route. A desk call costs Composio
   // credits and provider quota, so it is the thing worth limiting.
@@ -337,6 +464,29 @@ async function handle(req, res, deps) {
       }
     }
 
+    // What this key is, for the app's Pro badge: the plan and, for a lifetime
+    // key, its major version. Never the customer or the Composio user.
+    if (path === "/license") {
+      if (req.method !== "GET") return send(res, 405, { ok: false, error: "method not allowed" })
+      entry.outcome = "license"
+      const plan = ["subscription", "lifetime", "comp"].includes(who.plan) ? who.plan : "comp"
+      const body = {
+        ok: true,
+        plan,
+        major: plan === "lifetime" && Number.isInteger(who.major) ? who.major : null,
+        // The key holder's own purchase email, for filling in a renewal.
+        email: typeof who.email === "string" ? who.email : "",
+        // False for a lifetime key from an older major version.
+        allowed
+      }
+      if (!allowed) {
+        body.needed = major
+        // The upgrade discount goes only to a holder of an older lifetime key.
+        if (deps.upgradeDiscount) body.discount = deps.upgradeDiscount
+      }
+      return send(res, 200, body)
+    }
+
     if (path === "/status") {
       if (req.method !== "GET") return send(res, 405, { ok: false, error: "method not allowed" })
       entry.outcome = "status"
@@ -370,7 +520,7 @@ async function handle(req, res, deps) {
 function createServer(opts) {
   opts = opts || {}
   const env = opts.env || process.env
-  const licenses = opts.licenses || fromEnv(env)
+  const licenses = opts.licenses || entitlementsFromEnv(env)
   const signing = opts.signing || String(env.INKWELL_SIGNING_SECRET || "")
   if (!signing && !opts.licenses) {
     if (String(env.NODE_ENV || "") === "production") throw new Error("INKWELL_SIGNING_SECRET is required in production")
@@ -381,8 +531,8 @@ function createServer(opts) {
   // Say it once, at startup, rather than leaving an operator to discover it
   // from a 401 later. Only when this process built its own list.
   if (!opts.licenses) {
-    if (licenses.count() === 0) {
-      process.stderr.write("inkwell-desks: no licenses configured; every request will be refused. Generate one with `node scripts/new-license.mjs`.\n")
+    if (licenses.count() === 0 && !licenses.remote()) {
+      process.stderr.write("inkwell-desks: no licenses configured and Lemon Squeezy is off; every request will be refused. Set LEMONSQUEEZY_* or generate a key with `node scripts/new-license.mjs`.\n")
     }
     if (licenses.weak() > 0) {
       process.stderr.write("inkwell-desks: " + licenses.weak() + " placeholder or short license(s); " +
@@ -391,9 +541,20 @@ function createServer(opts) {
     }
   }
 
+  const storeId = positiveInt(env.LEMONSQUEEZY_STORE_ID)
+  const webhookSecret = opts.webhookSecret !== undefined ? opts.webhookSecret : String(env.LEMONSQUEEZY_WEBHOOK_SECRET || "")
+  if (!opts.licenses && storeId && !webhookSecret) {
+    process.stderr.write("inkwell-desks: LEMONSQUEEZY_WEBHOOK_SECRET is not set; bought keys won't reach the app on their own (readers can still paste them).\n")
+  }
+
   const deps = {
     env,
     secret,
+    storeId,
+    webhookSecret,
+    plans: opts.plans || plansFrom(env),
+    upgradeDiscount: opts.upgradeDiscount !== undefined ? opts.upgradeDiscount : String(env.LEMONSQUEEZY_UPGRADE_DISCOUNT || "").trim().slice(0, 64),
+    claims: opts.claims || createClaims({ file: String(env.INKWELL_CLAIMS_FILE || "") }),
     audit: opts.audit || (String(env.INKWELL_AUDIT || "") === "0" ? silent : createAudit({ file: env.INKWELL_AUDIT_FILE })),
     composio: opts.composio || createComposio({ env }),
     licenses,

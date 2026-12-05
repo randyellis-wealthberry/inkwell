@@ -80,8 +80,21 @@ final class InkwellModel {
     var draftFont = "inkwell"
     var draftLook = "table"
     var desk = DeskSettings()
-    var hosted = HostedDeskStatus(connected: false, status: "unknown")
-    var isConnecting = false
+    /// Each Pro desk's connection, by desk id, as the service last said.
+    var deskStatus: [String: HostedDeskStatus] = [:]
+    var connectingDesk: String?
+    /// The Buy buttons, from the desks service.
+    var plans: [CheckoutPlan] = []
+    /// Whether a bought key comes back by itself; otherwise it's pasted.
+    var deliveryReady = false
+    /// Said after opening a checkout that won't deliver the key by itself.
+    var purchaseNote: String?
+    /// Set while the app waits for a checkout it opened to finish.
+    var waitingForPurchase = false
+    var purchaseError: String?
+    /// Pro mode, as the desks service last said. Shown in the menu, the
+    /// paper window's bar, Settings and the Pro window.
+    var pro: ProStatus = .free
     var hasDraft: Bool { draftTheme != theme || draftFont != font || draftLook != look }
     /// Mornings still to go, by theme id; a theme missing here is unlocked.
     var themeLocks: [String: Int] = [:]
@@ -97,6 +110,20 @@ final class InkwellModel {
     @ObservationIgnored var onStatusChange: (() -> Void)?
     @ObservationIgnored var onDeskAction: ((DeskRequest?) -> Void)?
     @ObservationIgnored private var hasDraftInFlight = false
+    /// When, and for which key and service, Pro was last checked.
+    @ObservationIgnored private var proCheckedAt: Date?
+    @ObservationIgnored private var proCheckedFor = ""
+    @ObservationIgnored private var proTask: Task<Void, Never>?
+    @ObservationIgnored private var purchaseTask: Task<Void, Never>?
+    /// One settings save (and restyle) runs at a time; a change made while
+    /// one is running is picked up by a second pass, so the last pick wins.
+    @ObservationIgnored private var isCommitting = false
+    @ObservationIgnored private var commitPending = false
+    /// One preview runs at a time. The token marks the newest request, so a
+    /// slow answer for an older pick never paints over a newer one.
+    @ObservationIgnored private var previewToken = 0
+    @ObservationIgnored private var isPreviewing = false
+    @ObservationIgnored private var previewPending = false
     @ObservationIgnored private lazy var paper: PaperWindow = {
         let window = PaperWindow(bar: PaperBar(model: self))
         window.onRate = { [weak self] rating in self?.ratePortrait(rating) }
@@ -113,6 +140,8 @@ final class InkwellModel {
 
         refresh()
         refreshConfig()
+        refreshPro()
+        resumePurchase()
         refreshLaunchAtLogin()
         startRefreshing()
         registerAtLoginIfInstalled()
@@ -139,13 +168,17 @@ final class InkwellModel {
         if let value = config["notify"] as? Bool {
             notify = value
         }
-        if let value = config["theme"] as? String, !value.isEmpty {
-            theme = value
+        // While a change is being saved, the file on disk is older than the
+        // pick on screen; reading it now would snap the picker back.
+        if !isCommitting {
+            if let value = config["theme"] as? String, !value.isEmpty {
+                theme = value
+            }
+            if let value = config["font"] as? String, !value.isEmpty {
+                font = value
+            }
+            look = (config["style"] as? String).flatMap { PaperLook.all.map(\.id).contains($0) ? $0 : nil } ?? "table"
         }
-        if let value = config["font"] as? String, !value.isEmpty {
-            font = value
-        }
-        look = (config["style"] as? String).flatMap { PaperLook.all.map(\.id).contains($0) ? $0 : nil } ?? "table"
         if !hasDraftInFlight { draftTheme = theme; draftFont = font; draftLook = look }
         headlines = Headlines(config["headlines"] as? [String: Any] ?? [:])
         hasServiceKey = !headlines.service.isEmpty && Keychain.has(headlines.service)
@@ -184,7 +217,9 @@ final class InkwellModel {
     }
 
     func setDesk(_ value: DeskSettings) {
+        let keyChanged = value.license != desk.license || value.proxyUrl != desk.proxyUrl
         desk = value
+        defer { if keyChanged { refreshPro(force: true, rebuildIfActivated: true) } }
         do {
             var sources = ConfigStore.read(InkwellPaths.configFile())["sources"] as? [String: Any] ?? [:]
             var gmail = sources["gmail"] as? [String: Any] ?? [:]
@@ -201,47 +236,215 @@ final class InkwellModel {
         }
     }
 
+    /// This app's version, from its Info.plist (build.sh writes package.json's).
+    static let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? ""
+
     private func hostedClient() -> HostedDeskClient? {
         guard let base = URL(string: desk.proxyUrl), !desk.license.isEmpty,
               HostedDeskClient.isAllowed(base) else { return nil }
-        return HostedDeskClient(base: base, license: desk.license)
+        return HostedDeskClient(base: base, license: desk.license, version: Self.appVersion)
     }
 
-    func refreshHosted() {
-        guard let client = hostedClient() else {
-            let why = (desk.license.isEmpty || desk.proxyUrl.isEmpty)
-                ? nil
-                : "The proxy must use https, or http to this machine."
-            hosted = HostedDeskStatus(connected: false, status: "missing", error: why)
+    // Asks the desks service what the saved key is. At most every ten
+    // minutes, unless the key or the service changed. When a newly entered
+    // key turns Pro on, the newest edition is set again so its desks print.
+    func refreshPro(force: Bool = false, rebuildIfActivated: Bool = false) {
+        let target = desk.license + "\n" + desk.proxyUrl
+        let keyChanged = target != proCheckedFor
+        if !force, !keyChanged, let at = proCheckedAt, Date().timeIntervalSince(at) < 600 { return }
+        proCheckedFor = target
+        proCheckedAt = Date()
+        proTask?.cancel()
+        guard !desk.license.isEmpty else {
+            pro = .free
+            onStatusChange?()
             return
         }
+        guard let client = hostedClient() else {
+            pro = .unverified(desk.proxyUrl.isEmpty
+                ? "Set the desks service address in Inkwell Pro settings."
+                : "The desks service must use https, or http to this machine.")
+            onStatusChange?()
+            return
+        }
+        let was = pro
+        // A badge already on stays on while the same key is rechecked; a new
+        // key shows as being checked.
+        if !was.isPro || keyChanged { pro = .checking }
+        proTask = Task {
+            let (now, email) = await client.licenseDetails()
+            guard !Task.isCancelled else { return }
+            self.pro = now
+            // Remember who bought this key, for filling in a renewal.
+            if now.isPro, !email.isEmpty { try? ProStore.setEmail(email, at: InkwellPaths.proFile()) }
+            self.onStatusChange?()
+            if now.isPro { self.refreshDesks() }
+            if rebuildIfActivated, now.isPro, !was.isPro, self.status.latest != nil { self.resetLatest() }
+        }
+    }
+
+    // MARK: The Pro window
+
+    /// Saves a pasted key and checks it. The Pro window follows `pro`.
+    func activate(_ key: String) {
+        let clean = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        // The same key again (say, after the service was down): just recheck.
+        if clean == desk.license {
+            refreshPro(force: true, rebuildIfActivated: true)
+            return
+        }
+        var next = desk
+        next.license = clean
+        // The desk sources that never worked are not offered any more.
+        next.data = "composio"
+        next.model = "inkwell"
+        setDesk(next)
+    }
+
+    // MARK: Buying
+
+    private func checkoutClient() -> CheckoutClient? {
+        guard let base = URL(string: desk.proxyUrl), HostedDeskClient.isAllowed(base) else { return nil }
+        return CheckoutClient(base: base)
+    }
+
+    func loadPlans() {
+        guard let client = checkoutClient() else { plans = []; deliveryReady = false; return }
         Task {
-            let status = await client.status()
-            self.hosted = status
+            let offer = try? await client.plans()
+            self.plans = offer?.plans ?? []
+            self.deliveryReady = offer?.delivery ?? false
         }
     }
 
-    func connectHosted() {
-        guard let client = hostedClient() else {
-            hosted = HostedDeskStatus(connected: false, status: "error", error: "Set the hosted proxy and license first.")
+    /// Opens the plan's checkout with a fresh one-time claim, then waits for
+    /// the key to come back. The claim is kept in pro.json, so a purchase
+    /// finished after a restart still arrives.
+    func buy(_ plan: CheckoutPlan) {
+        let email = ProStore.email(InkwellPaths.proFile())
+        // An older lifetime key's holder gets the upgrade code the service offered.
+        var discount: String?
+        if case .upgrade(_, _, let code) = pro { discount = code }
+        purchaseError = nil
+        // No webhook on the service: the key can only come by email, so don't
+        // promise otherwise or wait for it.
+        guard deliveryReady else {
+            guard let url = CheckoutClient.checkoutURL(plan, claim: "", email: email, discount: discount) else { return }
+            NSWorkspace.shared.open(url)
+            purchaseNote = "When the checkout is done, paste the key from your receipt email below."
             return
         }
-        guard !isConnecting else { return }
-        isConnecting = true
+        guard let claim = CheckoutClient.makeClaim(),
+              let url = CheckoutClient.checkoutURL(plan, claim: claim, email: email, discount: discount) else {
+            purchaseError = "The checkout couldn't be opened."
+            return
+        }
+        do {
+            try ProStore.setPendingClaim(claim, file: InkwellPaths.proFile())
+        } catch {
+            purchaseError = "The purchase couldn't be prepared: \(error.localizedDescription)"
+            return
+        }
+        purchaseNote = nil
+        NSWorkspace.shared.open(url)
+        waitForPurchase(claim, until: Date().addingTimeInterval(30 * 60))
+    }
+
+    /// Stops waiting. The key still arrives by email.
+    func stopWaitingForPurchase() {
+        purchaseTask?.cancel()
+        purchaseTask = nil
+        waitingForPurchase = false
+        try? ProStore.setPendingClaim(nil, file: InkwellPaths.proFile())
+    }
+
+    // A checkout opened before the app quit: keep waiting for a while. The
+    // service keeps an uncollected key for a day.
+    private func resumePurchase() {
+        guard let pending = ProStore.pendingClaim(InkwellPaths.proFile()) else { return }
+        guard Date().timeIntervalSince(pending.at) < 24 * 60 * 60 else {
+            try? ProStore.setPendingClaim(nil, file: InkwellPaths.proFile())
+            return
+        }
+        waitForPurchase(pending.claim, until: Date().addingTimeInterval(30 * 60))
+    }
+
+    private func waitForPurchase(_ claim: String, until deadline: Date) {
+        purchaseTask?.cancel()
+        waitingForPurchase = true
+        purchaseTask = Task {
+            while !Task.isCancelled, Date() < deadline {
+                if let client = self.checkoutClient() {
+                    switch await client.claim(claim) {
+                    case .key(let key):
+                        guard !Task.isCancelled else { return }
+                        try? ProStore.setPendingClaim(nil, file: InkwellPaths.proFile())
+                        self.waitingForPurchase = false
+                        self.purchaseTask = nil
+                        self.activate(key)
+                        return
+                    case .pending, .failed:
+                        break
+                    }
+                }
+                try? await Task.sleep(for: .seconds(3))
+            }
+            guard !Task.isCancelled else { return }
+            // Gave up for now; the claim stays, so the next launch tries again.
+            self.waitingForPurchase = false
+            self.purchaseTask = nil
+        }
+    }
+
+    func removeLicense() {
+        var next = desk
+        next.license = ""
+        deskStatus = [:]
+        setDesk(next)
+    }
+
+    /// The desks service's address, from the Pro window's Advanced section.
+    func setDeskService(_ url: String) {
+        var next = desk
+        next.proxyUrl = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        setDesk(next)
+    }
+
+    /// Each desk's connection, asked of the service at once.
+    func refreshDesks() {
+        guard pro.isPro, let client = hostedClient() else { return }
+        for item in ProDesk.all {
+            Task {
+                let status = await client.status(toolkit: item.id)
+                self.deskStatus[item.id] = status
+            }
+        }
+    }
+
+    /// Opens the provider's sign-in for one desk, then watches for it to
+    /// finish (up to two minutes).
+    func connectDesk(_ id: String) {
+        guard connectingDesk == nil else { return }
+        guard let client = hostedClient() else {
+            deskStatus[id] = HostedDeskStatus(connected: false, status: "error", error: "Add your license key first.")
+            return
+        }
+        connectingDesk = id
         Task {
             do {
-                let url = try await client.connect()
+                let url = try await client.connect(toolkit: id)
                 NSWorkspace.shared.open(url)
                 for _ in 0..<60 {
                     try? await Task.sleep(for: .seconds(2))
-                    let status = await client.status()
-                    self.hosted = status
+                    let status = await client.status(toolkit: id)
+                    self.deskStatus[id] = status
                     if status.connected { break }
                 }
             } catch {
-                self.hosted = HostedDeskStatus(connected: false, status: "error", error: error.localizedDescription)
+                self.deskStatus[id] = HostedDeskStatus(connected: false, status: "error", error: error.localizedDescription)
             }
-            self.isConnecting = false
+            self.connectingDesk = nil
         }
     }
 
@@ -345,25 +548,19 @@ final class InkwellModel {
 
     // Like the font: set it, then reset the newest edition in it and open it.
     func setTheme(_ id: String) {
-        guard id != theme, !isBuilding, !isApplying, themeLocks[id] == nil else { return }
+        guard id != theme, !isBuilding, themeLocks[id] == nil else { return }
         theme = id
-        run(["theme", id]) { result in
-            self.refreshConfig()
-            guard case .success = result else { return }
-            self.restyleLatest()
-        }
+        if !hasDraftInFlight { draftTheme = id }
+        commitSettings()
     }
 
     // A new pairing is set, then the newest edition is reset in it and opened,
     // so the change shows at once instead of tomorrow morning.
     func setFont(_ id: String) {
-        guard id != font, !isBuilding, !isApplying else { return }
+        guard id != font, !isBuilding else { return }
         font = id
-        run(["font", id]) { result in
-            self.refreshConfig()
-            guard case .success = result else { return }
-            self.restyleLatest()
-        }
+        if !hasDraftInFlight { draftFont = id }
+        commitSettings()
     }
 
     // MARK: Previewing in the Paper window
@@ -389,14 +586,10 @@ final class InkwellModel {
 
     // Settings sets the look at once, like the theme and font.
     func setLook(_ id: String) {
-        guard id != look, !isBuilding, !isApplying else { return }
+        guard id != look, !isBuilding else { return }
         look = id
-        draftLook = id
-        run(["style", id]) { result in
-            self.refreshConfig()
-            guard case .success = result else { return }
-            self.restyleLatest()
-        }
+        if !hasDraftInFlight { draftLook = id }
+        commitSettings()
     }
 
     func revertDraft() {
@@ -410,43 +603,88 @@ final class InkwellModel {
     // Saves the previewed theme and font, then restyles the file to match.
     func applyDraft() {
         guard hasDraft, !isApplying else { return }
-        var steps: [[String]] = []
-        if draftTheme != theme { steps.append(["theme", draftTheme]) }
-        if draftFont != font { steps.append(["font", draftFont]) }
-        if draftLook != look { steps.append(["style", draftLook]) }
+        theme = draftTheme
+        font = draftFont
+        look = draftLook
+        // Any preview still on its way is for what is being applied now.
+        cancelPreview()
+        commitSettings()
+    }
+
+    // Writes whatever differs from the config file, then restyles the newest
+    // edition. Picks made meanwhile wait for one more pass, never dropped.
+    private func commitSettings() {
+        guard !isCommitting else { commitPending = true; return }
+        isCommitting = true
+        commitPending = false
         isApplying = true
+        let saved = ConfigStore.read(InkwellPaths.configFile())
+        var steps: [[String]] = []
+        if (saved["theme"] as? String ?? "") != theme { steps.append(["theme", theme]) }
+        if (saved["font"] as? String ?? "") != font { steps.append(["font", font]) }
+        if (saved["style"] as? String ?? "table") != look { steps.append(["style", look]) }
         save(steps)
     }
 
     private func save(_ steps: [[String]]) {
         guard let step = steps.first else {
-            hasDraftInFlight = false
-            refreshConfig()
-            isApplying = false
-            restyleLatest()
+            restyleLatest { self.finishCommit(ok: true) }
             return
         }
         run(step) { result in
             guard case .success = result else {
-                // lastError says why; the preview stays so nothing is lost.
-                self.isApplying = false
+                // lastError says why; a preview stays so nothing is lost.
+                self.finishCommit(ok: false)
                 return
             }
             self.save(Array(steps.dropFirst()))
         }
     }
 
+    private func finishCommit(ok: Bool) {
+        if commitPending && ok {
+            isCommitting = false
+            commitSettings()
+            return
+        }
+        isCommitting = false
+        commitPending = false
+        isApplying = false
+        refreshConfig()
+        // A preview picked while applying is still a preview; otherwise the
+        // draft now matches what was saved.
+        hasDraftInFlight = hasDraft
+    }
+
     // A preview nobody applied doesn't outlive the window.
     func paperClosed() {
+        cancelPreview()
         draftTheme = theme
         draftFont = font
         draftLook = look
         hasDraftInFlight = false
     }
 
+    private func cancelPreview() {
+        previewToken += 1
+        previewPending = false
+    }
+
     private func showDraft() {
+        previewToken += 1
+        guard !isPreviewing else { previewPending = true; return }
+        isPreviewing = true
+        let token = previewToken
         run(["restyle", "--preview", "--theme", draftTheme, "--font", draftFont, "--look", draftLook]) { result in
-            guard case .success(let output) = result, let style = Self.style(output) else { return }
+            self.isPreviewing = false
+            if self.previewPending {
+                // Something newer was picked while this ran: show that instead.
+                self.previewPending = false
+                self.showDraft()
+                return
+            }
+            guard token == self.previewToken, case .success(let output) = result,
+                  let style = Self.style(output) else { return }
             self.paper.apply(style: style)
         }
     }
@@ -459,10 +697,11 @@ final class InkwellModel {
 
     // A theme or font only changes colours and type, so the newest edition is
     // restyled in place (a fraction of a second) rather than set again.
-    func restyleLatest() {
-        isApplying = true
+    // The caller (commitSettings) owns isApplying, so a second pass for a
+    // newer pick doesn't flicker the spinner off and on.
+    private func restyleLatest(_ done: @escaping () -> Void) {
         run(["restyle"]) { result in
-            self.isApplying = false
+            defer { done() }
             switch result {
             case .success(let output):
                 // An open paper takes the new style without reloading.

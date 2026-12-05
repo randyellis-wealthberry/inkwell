@@ -177,3 +177,199 @@ func hostedDeskMissing() async {
     #expect(result.label == "Proxy unreachable")
     #expect(result.connected == false)
 }
+
+@Test("The hosted desk tells an ended subscription, a refused key and an unavailable check apart")
+func hostedDeskLicenseRefusals() async {
+    let base = URL(string: "http://127.0.0.1:8787")!
+
+    let expired = HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":false,"error":"expired"}"#.utf8), 401) }
+    let ended = await expired.status()
+    #expect(ended.status == "expired")
+    #expect(ended.label == "Subscription ended")
+    #expect(ended.error?.contains("Renew") == true)
+
+    let refused = HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":false,"error":"license"}"#.utf8), 401) }
+    #expect(await refused.status().label == "Key not accepted")
+
+    let garbled = HostedDeskClient(base: base, license: "k") { _ in (Data("nope".utf8), 401) }
+    #expect(await garbled.status().status == "license")
+
+    let down = HostedDeskClient(base: base, license: "k") { _ in (Data(), 503) }
+    let checking = await down.status()
+    #expect(checking.label == "License check unavailable")
+
+    do {
+        _ = try await expired.connect()
+        Issue.record("connect should refuse an ended subscription")
+    } catch {
+        #expect(error.localizedDescription.contains("subscription has ended"))
+    }
+}
+
+@Test("The desks service's answer puts the app in Pro mode, or says why not")
+func proStatusFromService() async {
+    let base = URL(string: "http://127.0.0.1:8787")!
+    let box = RequestBox()
+    let life = HostedDeskClient(base: base, license: "k") { request in
+        box.request = request
+        return (Data(#"{"ok":true,"plan":"lifetime","major":1}"#.utf8), 200)
+    }
+    let status = await life.license()
+    #expect(status == .active(plan: "lifetime", major: 1))
+    let withEmail = HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":true,"plan":"subscription","major":null,"email":"owner@example.com"}"#.utf8), 200) }
+    let details = await withEmail.licenseDetails()
+    #expect(details.email == "owner@example.com")
+    #expect(await ended_email_free(base) == "")
+    #expect(status.isPro)
+    #expect(status.menuTitle == "Inkwell Pro · Lifetime · version 1")
+    #expect(box.request?.url?.path == "/license")
+    #expect(box.request?.value(forHTTPHeaderField: "authorization") == "Bearer k")
+
+    let sub = HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":true,"plan":"subscription","major":null}"#.utf8), 200) }
+    #expect(await sub.license() == .active(plan: "subscription", major: nil))
+
+    let ended = HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":false,"error":"expired"}"#.utf8), 401) }
+    let expired = await ended.license()
+    #expect(expired == .expired)
+    #expect(!expired.isPro)
+    #expect(expired.menuTitle.contains("Renew"))
+
+    let wrong = HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":false,"error":"license"}"#.utf8), 401) }
+    #expect(await wrong.license() == .refused)
+
+    let busy = HostedDeskClient(base: base, license: "k") { _ in (Data(), 503) }
+    if case .unverified = await busy.license() {} else { Issue.record("a 503 is unverified, not refused") }
+
+    let dead = HostedDeskClient(base: base, license: "k") { _ in throw URLError(.cannotConnectToHost) }
+    let offline = await dead.license()
+    #expect(!offline.isPro)
+    #expect(offline.planLabel == "Key saved, not verified")
+
+    #expect(ProStatus.free.menuTitle == "Get Inkwell Pro…")
+}
+
+@Test("Each Pro desk asks the service about its own toolkit")
+func deskStatusPerToolkit() async {
+    let base = URL(string: "http://127.0.0.1:8787")!
+    let box = RequestBox()
+    let client = HostedDeskClient(base: base, license: "k") { request in
+        box.request = request
+        return (Data(#"{"ok":true,"connected":false,"status":"INITIATED"}"#.utf8), 200)
+    }
+    let status = await client.status(toolkit: "calendar")
+    #expect(box.request?.url?.path == "/status")
+    #expect(box.request?.url?.query == "toolkit=calendar")
+    #expect(status.label(for: "Google Calendar") == "Waiting for Google Calendar…")
+    #expect(ProDesk.all.map(\.id) == ["gmail", "slack", "notion", "calendar", "basecamp"])
+}
+
+@Test("A checkout carries a fresh one-time claim, and the bought key is collected once")
+func checkoutAndClaim() async throws {
+    let one = try #require(CheckoutClient.makeClaim())
+    let two = try #require(CheckoutClient.makeClaim())
+    #expect(one.count == 43)
+    #expect(one != two)
+    #expect(one.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil)
+
+    let plan = CheckoutPlan(id: "yearly", url: URL(string: "https://inkwell.lemonsqueezy.com/checkout/buy/abc")!)
+    let url = try #require(CheckoutClient.checkoutURL(plan, claim: one, email: "reader@example.com"))
+    let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    #expect(items.first { $0.name == "checkout[custom][claim]" }?.value == one)
+    #expect(items.first { $0.name == "checkout[email]" }?.value == "reader@example.com")
+    #expect(url.host == "inkwell.lemonsqueezy.com")
+
+    let base = URL(string: "http://127.0.0.1:8787")!
+    let box = RequestBox()
+    let ready = CheckoutClient(base: base) { request in
+        box.request = request
+        return (Data(#"{"ok":true,"key":"bought-key"}"#.utf8), 200)
+    }
+    #expect(await ready.claim(one) == .key("bought-key"))
+    #expect(box.request?.url?.path == "/claim")
+    #expect(box.request?.value(forHTTPHeaderField: "x-inkwell-claim") == one)
+    #expect(box.request?.url?.query == nil, "the claim never goes in the URL")
+    #expect(box.request?.value(forHTTPHeaderField: "authorization") == nil, "no license is sent")
+
+    let waiting = CheckoutClient(base: base) { _ in (Data(#"{"ok":false,"pending":true}"#.utf8), 404) }
+    #expect(await waiting.claim(one) == .pending)
+
+    let broken = CheckoutClient(base: base) { _ in (Data(), 500) }
+    if case .failed = await broken.claim(one) {} else { Issue.record("a 500 is a failure, not a key") }
+}
+
+@Test("Only https checkout links from the service become Buy buttons")
+func checkoutPlans() async throws {
+    let base = URL(string: "http://127.0.0.1:8787")!
+    let client = CheckoutClient(base: base) { _ in
+        (Data(#"{"ok":true,"delivery":true,"plans":[{"id":"monthly","url":"https://s.lemonsqueezy.com/checkout/buy/a"},{"id":"yearly","url":"http://s.lemonsqueezy.com/checkout/buy/b"},{"id":"other","url":"https://x"},{"id":"lifetime","url":"https://s.lemonsqueezy.com/checkout/buy/c"}]}"#.utf8), 200)
+    }
+    let offer = try await client.plans()
+    #expect(offer.plans.map(\.id) == ["monthly", "lifetime"])
+    #expect(offer.plans.map(\.title) == ["Monthly", "Lifetime"])
+    #expect(offer.delivery)
+
+    let noHook = CheckoutClient(base: base) { _ in (Data(#"{"ok":true,"plans":[]}"#.utf8), 200) }
+    #expect(try await noHook.plans().delivery == false, "no delivery unless the service says so")
+
+    let plain = try #require(CheckoutClient.checkoutURL(CheckoutPlan(id: "monthly", url: URL(string: "https://s.lemonsqueezy.com/checkout/buy/a")!), claim: ""))
+    #expect(plain.query == nil, "no claim and no email: the link is left as it is")
+}
+
+@Test("A pending checkout claim is kept beside the license, and cleared")
+func pendingClaimStore() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("inkwell-claim-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appendingPathComponent("pro.json")
+    try ProStore.setLicense("k", at: file)
+    let when = Date(timeIntervalSince1970: 1_800_000_000)
+    try ProStore.setPendingClaim("c".padding(toLength: 43, withPad: "c", startingAt: 0), at: when, file: file)
+    let pending = try #require(ProStore.pendingClaim(file))
+    #expect(pending.claim.count == 43)
+    #expect(pending.at == when)
+    #expect(ProStore.license(file) == "k", "the license is kept")
+    let mode = (try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? NSNumber)?.intValue
+    #expect(mode == 0o600)
+    try ProStore.setPendingClaim(nil, file: file)
+    #expect(ProStore.pendingClaim(file) == nil)
+    #expect(ProStore.license(file) == "k")
+    try ProStore.setEmail("owner@example.com", at: file)
+    #expect(ProStore.email(file) == "owner@example.com")
+    #expect(ProStore.license(file) == "k")
+}
+
+private func ended_email_free(_ base: URL) async -> String {
+    await HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":false,"error":"expired"}"#.utf8), 401) }.licenseDetails().email
+}
+
+@Test("The app says which version it is, and an older lifetime key reads as an upgrade")
+func versionGate() async throws {
+    let base = URL(string: "http://127.0.0.1:8787")!
+    let box = RequestBox()
+    let old = HostedDeskClient(base: base, license: "k", version: "2.0.1") { request in
+        box.request = request
+        return (Data(#"{"ok":true,"plan":"lifetime","major":1,"email":"","allowed":false,"needed":2,"discount":"PRO2HALF"}"#.utf8), 200)
+    }
+    let status = await old.license()
+    #expect(box.request?.value(forHTTPHeaderField: "x-inkwell-version") == "2.0.1")
+    #expect(status == .upgrade(licensed: 1, needed: 2, discount: "PRO2HALF"))
+    #expect(!status.isPro)
+    #expect(status.menuTitle == "Inkwell Pro · Upgrade to keep your integrations…")
+    #expect(status.detail?.contains("covers Inkwell 1, and this is Inkwell 2") == true)
+
+    let unversioned = HostedDeskClient(base: base, license: "k") { request in
+        box.request = request
+        return (Data(#"{"ok":true,"plan":"lifetime","major":1}"#.utf8), 200)
+    }
+    #expect(await unversioned.license() == .active(plan: "lifetime", major: 1), "no allowed field: an older service, still Pro")
+    #expect(box.request?.value(forHTTPHeaderField: "x-inkwell-version") == nil)
+
+    let desk = HostedDeskClient(base: base, license: "k", version: "2.0.0") { _ in (Data(#"{"ok":false,"error":"upgrade","licensed":1,"needed":2}"#.utf8), 403) }
+    let row = await desk.status()
+    #expect(row.status == "upgrade")
+    #expect(row.error?.contains("Upgrade") == true)
+
+    let plan = CheckoutPlan(id: "lifetime", url: URL(string: "https://s.lemonsqueezy.com/checkout/buy/c")!)
+    let url = try #require(CheckoutClient.checkoutURL(plan, claim: "", email: "o@example.com", discount: "PRO2HALF"))
+    let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    #expect(items.first { $0.name == "checkout[discount_code]" }?.value == "PRO2HALF")
+}

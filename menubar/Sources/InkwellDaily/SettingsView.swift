@@ -37,6 +37,21 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("Inkwell Pro") {
+                LabeledContent("Plan") {
+                    HStack(spacing: 8) {
+                        ProBadge(status: model.pro)
+                        if !model.pro.isPro { Text(model.pro.planLabel).foregroundStyle(.secondary) }
+                    }
+                }
+                if let detail = model.pro.detail {
+                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                }
+                Button(model.pro == .free ? "Add a License Key…" : "Inkwell Pro Settings…") {
+                    model.onDeskAction?(nil)
+                }
+            }
+
             Section("Morning") {
                 Picker("Set the paper at", selection: Binding(get: { model.hour }, set: { model.setHour($0) })) {
                     ForEach(0..<24, id: \.self) { hour in

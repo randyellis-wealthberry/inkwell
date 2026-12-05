@@ -4,7 +4,10 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
+import { createHmac } from "node:crypto"
+
 import { createServer, classify, toolkitSlug, clientIp } from "../index.js"
+import { create as createClaims } from "../lib/claims.js"
 import { create as createLicenses, fromEnv } from "../lib/licenses.js"
 import { createLimiter, createAuthGuard } from "../lib/ratelimit.js"
 
@@ -36,7 +39,11 @@ async function up(composio, opts) {
     authGuard: opts.authGuard,
     audit: opts.audit || { write: (e) => entries.push(e) },
     signing: opts.signing || "test-signing-secret",
-    env: opts.env || {}
+    env: opts.env || {},
+    webhookSecret: opts.webhookSecret,
+    upgradeDiscount: opts.upgradeDiscount,
+    plans: opts.plans,
+    claims: opts.claims
   })
   await new Promise(r => server.listen(0, "127.0.0.1", r))
   const base = "http://127.0.0.1:" + server.address().port
@@ -310,6 +317,236 @@ test("a guessed license is refused, and repeated guesses are blocked", async () 
 
     assert.equal((await get(s.base, "/status", "key-one")).status, 429,
       "even a real key waits out the block")
+  } finally { await s.close() }
+})
+
+// Lemon Squeezy keys go through lib/entitlements.js; these stand in for it,
+// so the router's side of each answer is tested on its own.
+function scripted(answers) {
+  return { check: async (key) => answers[key] || { ok: false, reason: "license" } }
+}
+
+test("when Lemon Squeezy cannot be asked, the answer is a 503 to retry, and no strike against the address", async () => {
+  const authGuard = createAuthGuard({ limit: 1, windowMs: 600000, now: () => 0 })
+  const licenses = scripted({
+    "down-key": { ok: false, reason: "unavailable" },
+    "good-key": { ok: true, userId: "ink_ls_000000000000000000000000", plan: "subscription", major: null }
+  })
+  const s = await up(fake(), { licenses, authGuard })
+  try {
+    for (let i = 0; i < 3; i++) {
+      const r = await get(s.base, "/status", "down-key")
+      assert.equal(r.status, 503)
+      assert.equal(r.headers.get("retry-after"), "60")
+    }
+    assert.equal((await get(s.base, "/status", "good-key")).status, 200, "an outage never blocks the address")
+    assert.equal(s.entries[0].outcome, "license-unavailable")
+  } finally { await s.close() }
+})
+
+test("an expired subscription says expired, and a key that was good drops its customer's session", async () => {
+  const forgotten = []
+  const licenses = scripted({
+    "lapsed-key": { ok: false, reason: "expired", formerUserId: "ink_ls_111111111111111111111111" }
+  })
+  const s = await up(fake({ forget: (u) => forgotten.push(u) }), { licenses })
+  try {
+    const r = await get(s.base, "/desk/gmail", "lapsed-key")
+    assert.equal(r.status, 401)
+    assert.deepEqual(await r.json(), { ok: false, error: "expired" })
+    assert.deepEqual(forgotten, ["ink_ls_111111111111111111111111"])
+    assert.equal(s.entries[0].outcome, "expired")
+  } finally { await s.close() }
+})
+
+test("an expired key is not counted as a guess, so a lapsed reader's address is never blocked", async () => {
+  const authGuard = createAuthGuard({ limit: 1, windowMs: 600000, now: () => 0 })
+  const licenses = scripted({
+    "lapsed-key": { ok: false, reason: "expired" },
+    "good-key": { ok: true, userId: "ink_ls_333333333333333333333333", plan: "subscription", major: null }
+  })
+  const s = await up(fake(), { licenses, authGuard })
+  try {
+    for (let i = 0; i < 5; i++) assert.equal((await get(s.base, "/status", "lapsed-key")).status, 401)
+    assert.equal((await get(s.base, "/status", "good-key")).status, 200)
+  } finally { await s.close() }
+})
+
+test("a Lemon Squeezy customer reads under their own user id", async () => {
+  const seen = []
+  const licenses = scripted({
+    "paid-key": { ok: true, userId: "ink_ls_222222222222222222222222", plan: "lifetime", major: 1 }
+  })
+  const s = await up(fake({ connected: async (u) => { seen.push(u); return new Set(["gmail"]) } }), { licenses })
+  try {
+    assert.equal((await get(s.base, "/status", "paid-key")).status, 200)
+    assert.deepEqual(seen, ["ink_ls_222222222222222222222222"])
+  } finally { await s.close() }
+})
+
+test("/license tells the app the plan, and nothing about the customer", async () => {
+  const licenses = scripted({
+    "life-key": { ok: true, userId: "ink_ls_444444444444444444444444", plan: "lifetime", major: 1, email: "owner@example.com" },
+    "sub-key": { ok: true, userId: "ink_ls_555555555555555555555555", plan: "subscription", major: null }
+  })
+  const s = await up(fake(), { licenses })
+  try {
+    assert.deepEqual(await (await get(s.base, "/license", "life-key")).json(), { ok: true, plan: "lifetime", major: 1, email: "owner@example.com", allowed: true })
+    assert.deepEqual(await (await get(s.base, "/license", "sub-key")).json(), { ok: true, plan: "subscription", major: null, email: "", allowed: true })
+    assert.equal((await post(s.base, "/license", "sub-key", {})).status, 405)
+    assert.equal((await get(s.base, "/license", "nope")).status, 401)
+  } finally { await s.close() }
+  const hand = await up(fake())
+  try {
+    assert.deepEqual(await (await get(hand.base, "/license", "key-one")).json(), { ok: true, plan: "comp", major: null, email: "", allowed: true }, "a hand-made key is a comp")
+  } finally { await hand.close() }
+})
+
+// A license_key_created webhook, shaped like Lemon Squeezy's: the license
+// key object in data.attributes, the checkout's custom data in meta.
+function webhook(over) {
+  over = over || {}
+  return JSON.stringify({
+    meta: { event_name: over.event || "license_key_created", custom_data: over.custom !== undefined ? over.custom : { claim: CLAIM } },
+    data: { type: "license-keys", id: "1", attributes: { store_id: over.store !== undefined ? over.store : 4242, customer_id: 6, key: over.key || "bought-key-uuid", status: "inactive" } }
+  })
+}
+const CLAIM = "c".repeat(43)
+const HOOK_SECRET = "hook-secret"
+const sign = (body, secret) => createHmac("sha256", secret || HOOK_SECRET).update(body).digest("hex")
+const hook = (base, body, sig) => fetch(base + "/webhooks/lemonsqueezy", {
+  method: "POST", headers: { "content-type": "application/json", "x-signature": sig }, body
+})
+const claim = (base, c) => fetch(base + "/claim", { headers: { "x-inkwell-claim": c } })
+
+test("a signed purchase webhook holds the key, and the app collects it once with its claim", async () => {
+  const s = await up(fake(), { webhookSecret: HOOK_SECRET, env: { LEMONSQUEEZY_STORE_ID: "4242" }, claims: createClaims() })
+  try {
+    assert.equal((await claim(s.base, CLAIM)).status, 404, "pending before the purchase")
+    const body = webhook()
+    const r = await hook(s.base, body, sign(body))
+    assert.equal(r.status, 200)
+    const got = await claim(s.base, CLAIM)
+    assert.equal(got.status, 200)
+    assert.deepEqual(await got.json(), { ok: true, key: "bought-key-uuid" })
+    assert.equal((await claim(s.base, CLAIM)).status, 404, "only once")
+    assert.ok(!JSON.stringify(s.entries).includes("bought-key-uuid"), "the key is never in the audit log")
+    assert.ok(s.entries.some(e => e.outcome === "webhook:held"))
+  } finally { await s.close() }
+})
+
+test("an unsigned or wrongly signed webhook is refused and holds nothing", async () => {
+  const s = await up(fake(), { webhookSecret: HOOK_SECRET, env: { LEMONSQUEEZY_STORE_ID: "4242" }, claims: createClaims() })
+  try {
+    const body = webhook()
+    assert.equal((await hook(s.base, body, "")).status, 401)
+    assert.equal((await hook(s.base, body, sign(body, "other-secret"))).status, 401)
+    assert.equal((await hook(s.base, body, "zz-not-hex")).status, 401)
+    assert.equal((await hook(s.base, body, sign(body).slice(0, 10))).status, 401, "a short signature")
+    const tampered = webhook({ key: "attacker-key" })
+    assert.equal((await hook(s.base, tampered, sign(body))).status, 401, "a signature for another body")
+    assert.equal((await claim(s.base, CLAIM)).status, 404)
+  } finally { await s.close() }
+})
+
+test("a webhook for another store, another event or with no claim is answered but ignored", async () => {
+  const s = await up(fake(), { webhookSecret: HOOK_SECRET, env: { LEMONSQUEEZY_STORE_ID: "4242" }, claims: createClaims() })
+  try {
+    for (const body of [webhook({ store: 999 }), webhook({ event: "order_created" }), webhook({ custom: null }), webhook({ custom: { claim: "short" } })]) {
+      assert.equal((await hook(s.base, body, sign(body))).status, 200)
+    }
+    assert.equal((await claim(s.base, CLAIM)).status, 404)
+  } finally { await s.close() }
+})
+
+test("without a signing secret the webhook is off", async () => {
+  const s = await up(fake(), { webhookSecret: "", claims: createClaims() })
+  try {
+    const body = webhook()
+    assert.equal((await hook(s.base, body, sign(body))).status, 503)
+  } finally { await s.close() }
+})
+
+test("a malformed claim is a 400, and /claim needs no license", async () => {
+  const s = await up(fake(), { claims: createClaims() })
+  try {
+    assert.equal((await claim(s.base, "nope")).status, 400)
+    assert.equal((await fetch(s.base + "/claim")).status, 400)
+    assert.equal((await claim(s.base, CLAIM)).status, 404)
+  } finally { await s.close() }
+})
+
+test("/plans lists only https checkout links, with no license", async () => {
+  const s = await up(fake(), { env: {
+    LEMONSQUEEZY_CHECKOUT_MONTHLY: "https://inkwell.lemonsqueezy.com/checkout/buy/aaa",
+    LEMONSQUEEZY_CHECKOUT_YEARLY: "http://inkwell.lemonsqueezy.com/checkout/buy/bbb",
+    LEMONSQUEEZY_CHECKOUT_LIFETIME: "not a url"
+  } })
+  try {
+    const body = await (await fetch(s.base + "/plans")).json()
+    assert.deepEqual(body, { ok: true, plans: [{ id: "monthly", url: "https://inkwell.lemonsqueezy.com/checkout/buy/aaa" }], delivery: false })
+  } finally { await s.close() }
+})
+
+test("/plans says delivery is on only with both the webhook secret and the store", async () => {
+  const both = await up(fake(), { webhookSecret: HOOK_SECRET, env: { LEMONSQUEEZY_STORE_ID: "4242" } })
+  try { assert.equal((await (await fetch(both.base + "/plans")).json()).delivery, true) } finally { await both.close() }
+  const noStore = await up(fake(), { webhookSecret: HOOK_SECRET, env: {} })
+  try { assert.equal((await (await fetch(noStore.base + "/plans")).json()).delivery, false) } finally { await noStore.close() }
+  const noSecret = await up(fake(), { webhookSecret: "", env: { LEMONSQUEEZY_STORE_ID: "4242" } })
+  try { assert.equal((await (await fetch(noSecret.base + "/plans")).json()).delivery, false) } finally { await noSecret.close() }
+})
+
+const versioned = (base, path, license, version) => fetch(base + path, {
+  headers: Object.assign({ authorization: "Bearer " + license }, version ? { "x-inkwell-version": version } : {})
+})
+
+test("a lifetime key opens the desks on its own major version, and says upgrade on a newer one", async () => {
+  const authGuard = createAuthGuard({ limit: 1, windowMs: 600000, now: () => 0 })
+  const licenses = scripted({
+    "life-1": { ok: true, userId: "ink_ls_666666666666666666666666", plan: "lifetime", major: 1, email: "o@example.com" },
+    "sub": { ok: true, userId: "ink_ls_777777777777777777777777", plan: "subscription", major: null }
+  })
+  const s = await up(fake(), { licenses, authGuard, upgradeDiscount: "PRO2HALF" })
+  try {
+    assert.equal((await versioned(s.base, "/desk/gmail", "life-1", "1.9.3")).status, 200)
+    assert.equal((await versioned(s.base, "/desk/gmail", "life-1", "")).status, 200, "no header is a 1.x app")
+    for (const path of ["/desk/gmail", "/integrations", "/sections", "/status"]) {
+      const r = await versioned(s.base, path, "life-1", "2.0.0")
+      assert.equal(r.status, 403, path)
+      assert.deepEqual(await r.json(), { ok: false, error: "upgrade", licensed: 1, needed: 2 })
+    }
+    assert.equal((await versioned(s.base, "/desk/gmail", "sub", "2.0.0")).status, 200, "a subscription opens every version")
+    assert.equal((await versioned(s.base, "/desk/gmail", "sub", "7.1.0")).status, 200)
+    assert.equal((await versioned(s.base, "/desk/gmail", "sub", "")).status, 200, "an upgrade is never a strike against the address")
+  } finally { await s.close() }
+})
+
+test("/license tells an older lifetime key it needs an upgrade, with the discount only then", async () => {
+  const licenses = scripted({
+    "life-1": { ok: true, userId: "ink_ls_666666666666666666666666", plan: "lifetime", major: 1, email: "o@example.com" },
+    "life-2": { ok: true, userId: "ink_ls_666666666666666666666666", plan: "lifetime", major: 2, email: "o@example.com" }
+  })
+  const s = await up(fake(), { licenses, upgradeDiscount: "PRO2HALF" })
+  try {
+    assert.deepEqual(await (await versioned(s.base, "/license", "life-1", "2.0.1")).json(),
+      { ok: true, plan: "lifetime", major: 1, email: "o@example.com", allowed: false, needed: 2, discount: "PRO2HALF" })
+    const current = await (await versioned(s.base, "/license", "life-2", "2.0.1")).json()
+    assert.equal(current.allowed, true)
+    assert.equal(current.discount, undefined, "no discount for a current key")
+    const old = await (await versioned(s.base, "/license", "life-2", "1.4.0")).json()
+    assert.equal(old.allowed, true, "a Pro 2 key still opens an Inkwell 1.x")
+    assert.equal(old.discount, undefined)
+  } finally { await s.close() }
+})
+
+test("a junk version header is read as 1.x", async () => {
+  const licenses = scripted({ "life-1": { ok: true, userId: "ink_ls_666666666666666666666666", plan: "lifetime", major: 1 } })
+  const s = await up(fake(), { licenses })
+  try {
+    for (const v of ["banana", "0.9.0", "-2.0", "99999999.0"]) {
+      assert.equal((await versioned(s.base, "/status", "life-1", v)).status, 200, v)
+    }
   } finally { await s.close() }
 })
 

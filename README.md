@@ -13,7 +13,7 @@ Inkwell is the desktop port of the [Omarchy plugin](https://github.com/wealthber
 - **The usage line.** A 14-day line of tokens — or prompts when there are no tokens — with a forecast for tomorrow and a plain-language blurb.
 - **Your inkwell habit.** A five-week ledger of the mornings you opened the paper, with the run, the best run, and the month's count. Opening an edition with `inkwell-daily open` marks the morning; the next edition shows it.
 - **The perks.** Milestone themes unlocked by the mornings you've opened the paper: First Light at 3, Sunday Paper at 7, Nocturne at 14, Sepia at 30, Gilt at 60, Century at 100. Themes stay unlocked; Auto-advance uses your newest earned theme, and Auto follows your Mac's light or dark.
-- **The Pro preview.** Until Inkwell Pro is installed, the paper carries one “The Pro desks” standing feature after the front: five honest teasers for Gmail, Slack, Notion, Google Calendar and Basecamp, with an inactive **Open the desks with Pro** button and a **Coming soon** status. The button carries the `data-paywall="inkwell-daily-pro"` marker.
+- **The Pro preview.** Until Inkwell Pro is on, the paper carries one “The Pro desks” standing feature after the front: five honest teasers for Gmail, Slack, Notion, Google Calendar and Basecamp, with an **Open the desks with Pro** button that opens the menu bar app's Pro window (`inkwell-daily://desks`). On the published web copy the button is plain text.
 - **The model desk.** Yesterday's models and the month to date, ranked by tokens, with a price: OpenCode's own cost where it records one, otherwise estimated at published list prices. It reads Claude Code and Codex token counts, and OpenCode's own model, token and cost records. Any model and provider can appear.
 - **The integration library.** With Inkwell Pro installed, the paper carries an **Integrations** button beside **All editions**. It opens a card library of the 25 most popular Composio integrations, each marked **Enabled** or **Not enabled**, with a link back to the paper.
 - **The Code Desk and The Shelf.** When GitHub, Linear or Google Drive is connected, the paper prints a fold for what is waiting: assigned issues and review work, or the files touched yesterday. A fold appears only when its reader has something to say; a quiet connection still shows as a card in **The wires**.
@@ -269,21 +269,23 @@ This works as in the Omarchy version. A short background Claude Code session (`c
 
 The free paper covers your agent logs, git and the weather. **Inkwell Pro** adds desks for the rest of your day: your mail first, then Slack, Notion, Google Calendar and Basecamp. Each one reads your own accounts through [Composio](https://composio.dev), and only through read-only tools: the session it runs in can fetch, list and search, and nothing else.
 
+Pro is built into the paper; there is nothing extra to install. Add your license key in the menu bar app's **Inkwell Pro** settings, or from a terminal:
+
 ```bash
-npm install -g <the Inkwell Pro package you're sent>
-inkwell-pro activate <your license key> --url <your desks service>
-inkwell-daily sources      # gmail  Gmail  (inkwell-pro)
+inkwell-daily pro activate <your license key> --url <your desks service>
+inkwell-daily pro status     # License: set (…1a2b)  Service: …  Desks: on
+inkwell-daily sources        # gmail  Gmail  (inkwell-pro)
 ```
 
-The Composio project key never travels in the package — a published package is readable, so a key inside it would be everyone's key. It is held by a small desks service; the plugin keeps only your license key and that service's URL, and the service gives every license its own Composio identity. `server/README.md` in this repo is that service; `pro/README.md` is the plugin.
+The key is saved to `pro.json` beside the editions, mode `0600`, and is never printed. The Composio project key never travels with the paper. It is held by a small desks service (`server/README.md` in this repo), which checks each license and gives every customer their own Composio identity. A key bought through the store keeps the same connected accounts across upgrades.
 
 Turn a desk off in `config.json` with `"sources": { "gmail": { "enabled": false } }`.
 
-Until Pro is installed, the free paper prints one “The Pro desks” preview after the front: five honest teasers for Gmail, Slack, Notion, Google Calendar and Basecamp, with an inactive **Open the desks with Pro** button and a **Coming soon** status. The button carries the `data-paywall="inkwell-daily-pro"` marker for the key desk that will follow.
+Without a license, the free paper prints one “The Pro desks” preview after the front: five honest teasers for Gmail, Slack, Notion, Google Calendar and Basecamp, with an **Open the desks with Pro** button. It opens the menu bar app's Pro window (`inkwell-daily://desks`), where Pro is bought or a key is added; on the published web copy it is plain text. If the desks service turns a key away, the preview comes back and says why, and its button says what to do: **Renew Inkwell Pro** for a subscription that ended, **Upgrade Inkwell Pro** for a lifetime key from an earlier version, **Check your Pro key** for one that wasn't accepted. A separately installed `inkwell-pro` package from before is skipped.
 
 ### Writing your own source
 
-Inkwell Pro uses the same plugin interface anyone can. List a package name or an absolute path in `config.json`'s `"plugins"`, and export:
+Plugins use the interface Inkwell Pro's desks are built on. List a package name or an absolute path in `config.json`'s `"plugins"`, and export:
 
 ```js
 module.exports = {

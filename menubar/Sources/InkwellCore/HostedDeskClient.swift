@@ -12,12 +12,18 @@ public struct HostedDeskStatus: Equatable, Sendable {
         self.error = error
     }
 
-    public var label: String {
+    public var label: String { label(for: "Gmail") }
+
+    /// The status in a few words, naming the product while a sign-in is open.
+    public func label(for product: String) -> String {
         if connected { return "Connected" }
         switch status {
         case "missing": return "Not connected"
-        case "INITIATED", "PENDING", "pending": return "Waiting for Gmail…"
+        case "INITIATED", "PENDING", "pending": return "Waiting for \(product)…"
         case "error": return "Proxy unreachable"
+        case "expired": return "Subscription ended"
+        case "license": return "Key not accepted"
+        case "unavailable": return "License check unavailable"
         default: return status.isEmpty ? "Not connected" : status
         }
     }
@@ -38,11 +44,15 @@ public enum HostedDeskError: Error, LocalizedError, Equatable {
 public struct HostedDeskClient: Sendable {
     public let base: URL
     public let license: String
+    /// This app's version, sent as X-Inkwell-Version so a lifetime key opens
+    /// the desks only on the versions it covers. Empty sends nothing.
+    public let version: String
     private let transport: @Sendable (URLRequest) async throws -> (Data, Int)
 
     public init(
         base: URL,
         license: String,
+        version: String = "",
         transport: @escaping @Sendable (URLRequest) async throws -> (Data, Int) = { request in
             let (data, response) = try await URLSession.shared.data(for: request)
             return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
@@ -50,6 +60,7 @@ public struct HostedDeskClient: Sendable {
     ) {
         self.base = base
         self.license = license
+        self.version = version
         self.transport = transport
     }
 
@@ -67,9 +78,12 @@ public struct HostedDeskClient: Sendable {
         }
     }
 
-    public func status() async -> HostedDeskStatus {
+    public func status(toolkit: String = "gmail") async -> HostedDeskStatus {
         do {
-            let (data, code) = try await transport(request("/status", method: "GET"))
+            let (data, code) = try await transport(request("/status", method: "GET", query: ["toolkit": toolkit]))
+            if let refusal = Self.refusal(code: code, data: data) {
+                return HostedDeskStatus(connected: false, status: refusal.status, error: refusal.message)
+            }
             guard code == 200 else {
                 return HostedDeskStatus(connected: false, status: "error", error: "The hosted desk answered with an error.")
             }
@@ -85,6 +99,7 @@ public struct HostedDeskClient: Sendable {
     public func connect(toolkit: String = "gmail") async throws -> URL {
         let body = try JSONSerialization.data(withJSONObject: ["toolkit": toolkit])
         let (data, code) = try await transport(request("/connect", method: "POST", body: body))
+        if let refusal = Self.refusal(code: code, data: data) { throw HostedDeskError.message(refusal.message) }
         guard code == 200 else { throw HostedDeskError.message("The hosted desk couldn't start the connection.") }
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         guard let text = json["url"] as? String,
@@ -95,10 +110,76 @@ public struct HostedDeskClient: Sendable {
         return url
     }
 
-    private func request(_ path: String, method: String, body: Data? = nil) -> URLRequest {
-        var request = URLRequest(url: base.appendingPathComponent(path))
+    /// What the desks service says this key is. Never throws: a key that
+    /// can't be checked right now is `unverified`, not `refused`.
+    public func license() async -> ProStatus { await licenseDetails().status }
+
+    /// The status, and for a bought key its owner's purchase email (empty
+    /// otherwise), so a renewal checkout can be filled in for them. Never
+    /// throws: a key that can't be checked right now is `unverified`.
+    public func licenseDetails() async -> (status: ProStatus, email: String) {
+        do {
+            let (data, code) = try await transport(request("/license", method: "GET"))
+            if let refusal = Self.refusal(code: code, data: data) {
+                switch refusal.status {
+                case "expired": return (.expired, "")
+                case "license": return (.refused, "")
+                default: return (.unverified(refusal.message), "")
+                }
+            }
+            guard code == 200,
+                  let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  json["ok"] as? Bool == true else {
+                return (.unverified("The desks service answered with an error. Try again in a minute."), "")
+            }
+            let plan = json["plan"] as? String ?? "comp"
+            let major = (json["major"] as? NSNumber)?.intValue
+            var email = json["email"] as? String ?? ""
+            if email.count > 254 || !email.contains("@") { email = "" }
+            // Only an explicit false: older services don't send `allowed`.
+            if json["allowed"] as? Bool == false {
+                let needed = (json["needed"] as? NSNumber)?.intValue ?? ((major ?? 0) + 1)
+                let code = (json["discount"] as? String).flatMap { $0.isEmpty || $0.count > 64 ? nil : $0 }
+                return (.upgrade(licensed: major, needed: needed, discount: code), email)
+            }
+            return (.active(plan: plan, major: major), email)
+        } catch {
+            return (.unverified("The desks service couldn't be reached. The key will be checked again later."), "")
+        }
+    }
+
+    /// What the desks service says when the license itself is the problem:
+    /// 401 with `error: "expired"` for a subscription that ended, any other
+    /// 401 or 403 for a key it won't accept, and 503 when it couldn't check
+    /// the key with the store just now.
+    static func refusal(code: Int, data: Data) -> (status: String, message: String)? {
+        switch code {
+        case 401, 403:
+            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+            if (json["error"] as? String) == "upgrade" {
+                return ("upgrade", "Your Pro license is for an earlier Inkwell. Upgrade it to keep your integrations.")
+            }
+            if (json["error"] as? String) == "expired" {
+                return ("expired", "Your Inkwell Pro subscription has ended. Renew it to reopen the desks; your connected accounts are kept.")
+            }
+            return ("license", "This license key wasn't accepted. Check it, or paste the key from your receipt email.")
+        case 503:
+            return ("unavailable", "The license couldn't be checked just now. Try again in a minute.")
+        default:
+            return nil
+        }
+    }
+
+    private func request(_ path: String, method: String, body: Data? = nil, query: [String: String] = [:]) -> URLRequest {
+        var url = base.appendingPathComponent(path)
+        if !query.isEmpty, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            parts.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+            url = parts.url ?? url
+        }
+        var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue("Bearer " + license, forHTTPHeaderField: "authorization")
+        if !version.isEmpty { request.setValue(version, forHTTPHeaderField: "x-inkwell-version") }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "content-type")
             request.httpBody = body
@@ -106,3 +187,4 @@ public struct HostedDeskClient: Sendable {
         return request
     }
 }
+
