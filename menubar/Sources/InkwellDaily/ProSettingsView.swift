@@ -111,7 +111,7 @@ struct ProSettingsView: View {
                 .foregroundStyle(.secondary)
         } else if model.plans.isEmpty {
             HStack {
-                Button(model.pro == .expired ? "Renew Inkwell Pro" : "Buy Inkwell Pro") {}
+                Button(buyLabel == "Buy Pro:" ? "Buy Inkwell Pro" : String(buyLabel.dropLast()) + " Inkwell Pro") {}
                     .disabled(true)
                 Text("Checkout opens soon.")
                     .font(.caption)
@@ -119,7 +119,7 @@ struct ProSettingsView: View {
             }
         } else {
             HStack {
-                Text(model.pro == .expired ? "Renew:" : "Buy Pro:")
+                Text(buyLabel)
                 ForEach(model.plans) { plan in
                     Button(plan.title) { model.buy(plan) }
                         .buttonStyle(.borderedProminent)
@@ -137,6 +137,14 @@ struct ProSettingsView: View {
         }
         if let error = model.purchaseError {
             Text(error).font(.caption).foregroundStyle(.red)
+        }
+    }
+
+    private var buyLabel: String {
+        switch model.pro {
+        case .expired: return "Renew:"
+        case .upgrade: return "Upgrade:"
+        default: return "Buy Pro:"
         }
     }
 

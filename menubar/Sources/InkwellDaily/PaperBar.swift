@@ -79,7 +79,7 @@ struct ProBadge: View {
                 .background(Capsule().fill(Color.accentColor))
                 .help(status.planLabel)
                 .accessibilityLabel("Inkwell Pro, " + status.planLabel)
-        case .expired, .refused, .unverified:
+        case .expired, .refused, .upgrade, .unverified:
             Label(status.planLabel, systemImage: "exclamationmark.triangle")
                 .font(.caption)
                 .foregroundStyle(.orange)

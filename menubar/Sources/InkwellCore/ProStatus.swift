@@ -17,6 +17,9 @@ public enum ProStatus: Equatable, Sendable {
     case expired
     /// A key the service won't accept.
     case refused
+    /// A lifetime key for an earlier major version of Inkwell. `discount` is
+    /// the upgrade code the service offers its holder, if any.
+    case upgrade(licensed: Int?, needed: Int, discount: String?)
     /// A key is saved, but it couldn't be checked: no service set, or the
     /// service or the store couldn't be reached.
     case unverified(String)
@@ -39,6 +42,7 @@ public enum ProStatus: Equatable, Sendable {
             }
         case .expired: return "Subscription ended"
         case .refused: return "Key not accepted"
+        case .upgrade: return "Upgrade needed"
         case .unverified: return "Key saved, not verified"
         }
     }
@@ -48,6 +52,7 @@ public enum ProStatus: Equatable, Sendable {
         switch self {
         case .free: return "Get Inkwell Pro…"
         case .expired: return "Inkwell Pro · Subscription ended — Renew…"
+        case .upgrade: return "Inkwell Pro · Upgrade to keep your integrations…"
         default: return "Inkwell Pro · " + planLabel
         }
     }
@@ -60,6 +65,9 @@ public enum ProStatus: Equatable, Sendable {
         case .active: return "Pro is on: the desks, the integrations library and the front-page photo print with each edition."
         case .expired: return "Renew to reopen the desks. Your connected accounts are kept."
         case .refused: return "Check the key, or paste it again from your receipt email."
+        case .upgrade(let licensed, let needed, _):
+            let has = licensed.map { "Inkwell \($0)" } ?? "an earlier Inkwell"
+            return "Your lifetime license covers \(has), and this is Inkwell \(needed). Upgrade it to keep your integrations; your connected accounts are kept."
         case .unverified(let why): return why
         }
     }

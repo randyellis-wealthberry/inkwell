@@ -33,6 +33,22 @@ test("the library uses the license in pro.json, where the app keeps it", () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 
+test("the library says which Inkwell is asking", async () => {
+  const http = require("node:http")
+  const { get } = require("../lib/integrations.js")
+  const { VERSION } = require("../lib/version")
+  let seen = ""
+  const server = http.createServer((req, res) => { seen = req.headers["x-inkwell-version"]; res.end('{"ok":true}') })
+  await new Promise(r => server.listen(0, "127.0.0.1", r))
+  delete process.env.INKWELL_PRO_API
+  delete process.env.INKWELL_PRO_LICENSE
+  try {
+    const cfg = { sources: { gmail: { proxyUrl: "http://127.0.0.1:" + server.address().port, license: "k" } } }
+    await get(cfg, "/integrations", {}, true, NONE)
+    assert.equal(seen, VERSION)
+  } finally { await new Promise(r => server.close(r)) }
+})
+
 test("only https, or http to this machine", () => {
   assert.equal(secure("https://desks.example"), true)
   assert.equal(secure("http://127.0.0.1:8787"), true)

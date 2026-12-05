@@ -44,11 +44,15 @@ public enum HostedDeskError: Error, LocalizedError, Equatable {
 public struct HostedDeskClient: Sendable {
     public let base: URL
     public let license: String
+    /// This app's version, sent as X-Inkwell-Version so a lifetime key opens
+    /// the desks only on the versions it covers. Empty sends nothing.
+    public let version: String
     private let transport: @Sendable (URLRequest) async throws -> (Data, Int)
 
     public init(
         base: URL,
         license: String,
+        version: String = "",
         transport: @escaping @Sendable (URLRequest) async throws -> (Data, Int) = { request in
             let (data, response) = try await URLSession.shared.data(for: request)
             return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
@@ -56,6 +60,7 @@ public struct HostedDeskClient: Sendable {
     ) {
         self.base = base
         self.license = license
+        self.version = version
         self.transport = transport
     }
 
@@ -128,9 +133,16 @@ public struct HostedDeskClient: Sendable {
                 return (.unverified("The desks service answered with an error. Try again in a minute."), "")
             }
             let plan = json["plan"] as? String ?? "comp"
+            let major = (json["major"] as? NSNumber)?.intValue
             var email = json["email"] as? String ?? ""
             if email.count > 254 || !email.contains("@") { email = "" }
-            return (.active(plan: plan, major: (json["major"] as? NSNumber)?.intValue), email)
+            // Only an explicit false: older services don't send `allowed`.
+            if json["allowed"] as? Bool == false {
+                let needed = (json["needed"] as? NSNumber)?.intValue ?? ((major ?? 0) + 1)
+                let code = (json["discount"] as? String).flatMap { $0.isEmpty || $0.count > 64 ? nil : $0 }
+                return (.upgrade(licensed: major, needed: needed, discount: code), email)
+            }
+            return (.active(plan: plan, major: major), email)
         } catch {
             return (.unverified("The desks service couldn't be reached. The key will be checked again later."), "")
         }
@@ -144,6 +156,9 @@ public struct HostedDeskClient: Sendable {
         switch code {
         case 401, 403:
             let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+            if (json["error"] as? String) == "upgrade" {
+                return ("upgrade", "Your Pro license is for an earlier Inkwell. Upgrade it to keep your integrations.")
+            }
             if (json["error"] as? String) == "expired" {
                 return ("expired", "Your Inkwell Pro subscription has ended. Renew it to reopen the desks; your connected accounts are kept.")
             }
@@ -164,6 +179,7 @@ public struct HostedDeskClient: Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue("Bearer " + license, forHTTPHeaderField: "authorization")
+        if !version.isEmpty { request.setValue(version, forHTTPHeaderField: "x-inkwell-version") }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "content-type")
             request.httpBody = body

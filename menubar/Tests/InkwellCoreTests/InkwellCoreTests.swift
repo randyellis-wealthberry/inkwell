@@ -340,3 +340,36 @@ func pendingClaimStore() throws {
 private func ended_email_free(_ base: URL) async -> String {
     await HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":false,"error":"expired"}"#.utf8), 401) }.licenseDetails().email
 }
+
+@Test("The app says which version it is, and an older lifetime key reads as an upgrade")
+func versionGate() async throws {
+    let base = URL(string: "http://127.0.0.1:8787")!
+    let box = RequestBox()
+    let old = HostedDeskClient(base: base, license: "k", version: "2.0.1") { request in
+        box.request = request
+        return (Data(#"{"ok":true,"plan":"lifetime","major":1,"email":"","allowed":false,"needed":2,"discount":"PRO2HALF"}"#.utf8), 200)
+    }
+    let status = await old.license()
+    #expect(box.request?.value(forHTTPHeaderField: "x-inkwell-version") == "2.0.1")
+    #expect(status == .upgrade(licensed: 1, needed: 2, discount: "PRO2HALF"))
+    #expect(!status.isPro)
+    #expect(status.menuTitle == "Inkwell Pro · Upgrade to keep your integrations…")
+    #expect(status.detail?.contains("covers Inkwell 1, and this is Inkwell 2") == true)
+
+    let unversioned = HostedDeskClient(base: base, license: "k") { request in
+        box.request = request
+        return (Data(#"{"ok":true,"plan":"lifetime","major":1}"#.utf8), 200)
+    }
+    #expect(await unversioned.license() == .active(plan: "lifetime", major: 1), "no allowed field: an older service, still Pro")
+    #expect(box.request?.value(forHTTPHeaderField: "x-inkwell-version") == nil)
+
+    let desk = HostedDeskClient(base: base, license: "k", version: "2.0.0") { _ in (Data(#"{"ok":false,"error":"upgrade","licensed":1,"needed":2}"#.utf8), 403) }
+    let row = await desk.status()
+    #expect(row.status == "upgrade")
+    #expect(row.error?.contains("Upgrade") == true)
+
+    let plan = CheckoutPlan(id: "lifetime", url: URL(string: "https://s.lemonsqueezy.com/checkout/buy/c")!)
+    let url = try #require(CheckoutClient.checkoutURL(plan, claim: "", email: "o@example.com", discount: "PRO2HALF"))
+    let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    #expect(items.first { $0.name == "checkout[discount_code]" }?.value == "PRO2HALF")
+}

@@ -62,11 +62,12 @@ public struct CheckoutClient: Sendable {
 
     /// The plan's checkout page, carrying the claim as hidden custom data, and
     /// the buyer's email when it's known (an upgrade lands on the same customer).
-    public static func checkoutURL(_ plan: CheckoutPlan, claim: String, email: String? = nil) -> URL? {
+    public static func checkoutURL(_ plan: CheckoutPlan, claim: String, email: String? = nil, discount: String? = nil) -> URL? {
         guard var parts = URLComponents(url: plan.url, resolvingAgainstBaseURL: false) else { return nil }
         var items = parts.queryItems ?? []
         if !claim.isEmpty { items.append(URLQueryItem(name: "checkout[custom][claim]", value: claim)) }
         if let email, !email.isEmpty { items.append(URLQueryItem(name: "checkout[email]", value: email)) }
+        if let discount, !discount.isEmpty { items.append(URLQueryItem(name: "checkout[discount_code]", value: discount)) }
         parts.queryItems = items.isEmpty ? nil : items
         return parts.url
     }

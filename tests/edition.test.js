@@ -467,6 +467,13 @@ test("an ended subscription or a refused key brings the Pro notice back, saying 
   assert.ok(refused.includes("Pro settings"))
 })
 
+test("an older lifetime key brings the notice back as an upgrade, kept off the web copy", () => {
+  const html = renderEdition(compose(gathering({ proInstalled: true, proLicense: "upgrade" })))
+  assert.ok(html.includes("Upgrade to keep your integrations"))
+  assert.ok(html.includes("for an earlier version of Inkwell"))
+  assert.ok(!webCopy(html).html.includes("Upgrade to keep your integrations"))
+})
+
 test("a notice about the reader's own license stays off the web copy", () => {
   const { webCopy } = require("../lib/web.js")
   const lapsed = webCopy(renderEdition(compose(gathering({ proInstalled: true, proLicense: "expired" })))).html

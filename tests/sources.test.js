@@ -139,6 +139,14 @@ test("the key counts as accepted only when the desks service answered a Pro desk
   assert.equal(S.proAccepted(off.desks), false, "a desk turned off asked nothing")
 })
 
+test("an older lifetime key's desks lead to the upgrade", async () => {
+  const src = { id: "gmail", name: "Gmail", desk: "mail", plugin: S.PRO_PLUGIN, collect: async () => ({ state: "closed", license: "upgrade" }) }
+  const out = await S.collectAll([src], {}, {})
+  assert.equal(out.desks[0].license, "upgrade")
+  assert.deepEqual(out.desks[0].action, { label: "Upgrade Inkwell Pro", href: "inkwell-daily://desks" })
+  assert.equal(S.proAccepted(out.desks), false, "no Pro photo on a version the key doesn't cover")
+})
+
 test("plugins named in config load from an absolute path", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "inkwell-plugin-"))
   const file = path.join(dir, "p.js")

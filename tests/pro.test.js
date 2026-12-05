@@ -72,6 +72,26 @@ test("an ended subscription says so, and is told apart from a bad key", async ()
   } finally { await s.close() }
 })
 
+test("every request says which Inkwell is asking, and an older lifetime key says upgrade", async () => {
+  const { VERSION } = require("../lib/version")
+  let version = ""
+  const s = await stub((req, res) => {
+    version = req.headers["x-inkwell-version"]
+    res.statusCode = 403
+    res.end('{"ok":false,"error":"upgrade","licensed":1,"needed":2}')
+  })
+  process.env.INKWELL_PRO_API = s.base
+  process.env.INKWELL_PRO_LICENSE = "life-1"
+  try {
+    const out = await sources[0].collect(ctx())
+    assert.equal(version, VERSION)
+    assert.equal(VERSION, require("../package.json").version)
+    assert.equal(out.state, "closed")
+    assert.equal(out.license, "upgrade")
+    assert.equal(out.note, "Your Pro license covers Inkwell 1, and this is Inkwell 2. Upgrade to keep your integrations.")
+  } finally { await s.close() }
+})
+
 test("a garbled refusal is still a refused license", async () => {
   const s = await stub((req, res) => { res.statusCode = 401; res.end("not json") })
   process.env.INKWELL_PRO_API = s.base

@@ -236,10 +236,13 @@ final class InkwellModel {
         }
     }
 
+    /// This app's version, from its Info.plist (build.sh writes package.json's).
+    static let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? ""
+
     private func hostedClient() -> HostedDeskClient? {
         guard let base = URL(string: desk.proxyUrl), !desk.license.isEmpty,
               HostedDeskClient.isAllowed(base) else { return nil }
-        return HostedDeskClient(base: base, license: desk.license)
+        return HostedDeskClient(base: base, license: desk.license, version: Self.appVersion)
     }
 
     // Asks the desks service what the saved key is. At most every ten
@@ -320,17 +323,20 @@ final class InkwellModel {
     /// finished after a restart still arrives.
     func buy(_ plan: CheckoutPlan) {
         let email = ProStore.email(InkwellPaths.proFile())
+        // An older lifetime key's holder gets the upgrade code the service offered.
+        var discount: String?
+        if case .upgrade(_, _, let code) = pro { discount = code }
         purchaseError = nil
         // No webhook on the service: the key can only come by email, so don't
         // promise otherwise or wait for it.
         guard deliveryReady else {
-            guard let url = CheckoutClient.checkoutURL(plan, claim: "", email: email) else { return }
+            guard let url = CheckoutClient.checkoutURL(plan, claim: "", email: email, discount: discount) else { return }
             NSWorkspace.shared.open(url)
             purchaseNote = "When the checkout is done, paste the key from your receipt email below."
             return
         }
         guard let claim = CheckoutClient.makeClaim(),
-              let url = CheckoutClient.checkoutURL(plan, claim: claim, email: email) else {
+              let url = CheckoutClient.checkoutURL(plan, claim: claim, email: email, discount: discount) else {
             purchaseError = "The checkout couldn't be opened."
             return
         }
