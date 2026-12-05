@@ -80,11 +80,12 @@ final class InkwellModel {
     var draftFont = "inkwell"
     var draftLook = "table"
     var desk = DeskSettings()
-    var hosted = HostedDeskStatus(connected: false, status: "unknown")
+    /// Each Pro desk's connection, by desk id, as the service last said.
+    var deskStatus: [String: HostedDeskStatus] = [:]
+    var connectingDesk: String?
     /// Pro mode, as the desks service last said. Shown in the menu, the
     /// paper window's bar, Settings and the Pro window.
     var pro: ProStatus = .free
-    var isConnecting = false
     var hasDraft: Bool { draftTheme != theme || draftFont != font || draftLook != look }
     /// Mornings still to go, by theme id; a theme missing here is unlocked.
     var themeLocks: [String: Int] = [:]
@@ -235,7 +236,8 @@ final class InkwellModel {
     // key turns Pro on, the newest edition is set again so its desks print.
     func refreshPro(force: Bool = false, rebuildIfActivated: Bool = false) {
         let target = desk.license + "\n" + desk.proxyUrl
-        if !force, target == proCheckedFor, let at = proCheckedAt, Date().timeIntervalSince(at) < 600 { return }
+        let keyChanged = target != proCheckedFor
+        if !force, !keyChanged, let at = proCheckedAt, Date().timeIntervalSince(at) < 600 { return }
         proCheckedFor = target
         proCheckedAt = Date()
         proTask?.cancel()
@@ -252,52 +254,86 @@ final class InkwellModel {
             return
         }
         let was = pro
-        // A badge already on stays on while it is rechecked.
-        if !was.isPro { pro = .checking }
+        // A badge already on stays on while the same key is rechecked; a new
+        // key shows as being checked.
+        if !was.isPro || keyChanged { pro = .checking }
         proTask = Task {
             let now = await client.license()
             guard !Task.isCancelled else { return }
             self.pro = now
             self.onStatusChange?()
+            if now.isPro { self.refreshDesks() }
             if rebuildIfActivated, now.isPro, !was.isPro, self.status.latest != nil { self.resetLatest() }
         }
     }
 
-    func refreshHosted() {
-        guard let client = hostedClient() else {
-            let why = (desk.license.isEmpty || desk.proxyUrl.isEmpty)
-                ? nil
-                : "The proxy must use https, or http to this machine."
-            hosted = HostedDeskStatus(connected: false, status: "missing", error: why)
+    // MARK: The Pro window
+
+    /// Saves a pasted key and checks it. The Pro window follows `pro`.
+    func activate(_ key: String) {
+        let clean = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        // The same key again (say, after the service was down): just recheck.
+        if clean == desk.license {
+            refreshPro(force: true, rebuildIfActivated: true)
             return
         }
-        Task {
-            let status = await client.status()
-            self.hosted = status
+        var next = desk
+        next.license = clean
+        // The desk sources that never worked are not offered any more.
+        next.data = "composio"
+        next.model = "inkwell"
+        setDesk(next)
+    }
+
+    func removeLicense() {
+        var next = desk
+        next.license = ""
+        deskStatus = [:]
+        setDesk(next)
+    }
+
+    /// The desks service's address, from the Pro window's Advanced section.
+    func setDeskService(_ url: String) {
+        var next = desk
+        next.proxyUrl = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        setDesk(next)
+    }
+
+    /// Each desk's connection, asked of the service at once.
+    func refreshDesks() {
+        guard pro.isPro, let client = hostedClient() else { return }
+        for item in ProDesk.all {
+            Task {
+                let status = await client.status(toolkit: item.id)
+                self.deskStatus[item.id] = status
+            }
         }
     }
 
-    func connectHosted() {
+    /// Opens the provider's sign-in for one desk, then watches for it to
+    /// finish (up to two minutes).
+    func connectDesk(_ id: String) {
+        guard connectingDesk == nil else { return }
         guard let client = hostedClient() else {
-            hosted = HostedDeskStatus(connected: false, status: "error", error: "Set the hosted proxy and license first.")
+            deskStatus[id] = HostedDeskStatus(connected: false, status: "error", error: "Add your license key first.")
             return
         }
-        guard !isConnecting else { return }
-        isConnecting = true
+        connectingDesk = id
         Task {
             do {
-                let url = try await client.connect()
+                let url = try await client.connect(toolkit: id)
                 NSWorkspace.shared.open(url)
                 for _ in 0..<60 {
                     try? await Task.sleep(for: .seconds(2))
-                    let status = await client.status()
-                    self.hosted = status
+                    let status = await client.status(toolkit: id)
+                    self.deskStatus[id] = status
                     if status.connected { break }
                 }
             } catch {
-                self.hosted = HostedDeskStatus(connected: false, status: "error", error: error.localizedDescription)
+                self.deskStatus[id] = HostedDeskStatus(connected: false, status: "error", error: error.localizedDescription)
             }
-            self.isConnecting = false
+            self.connectingDesk = nil
         }
     }
 

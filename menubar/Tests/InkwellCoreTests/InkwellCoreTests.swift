@@ -243,3 +243,18 @@ func proStatusFromService() async {
 
     #expect(ProStatus.free.menuTitle == "Get Inkwell Pro…")
 }
+
+@Test("Each Pro desk asks the service about its own toolkit")
+func deskStatusPerToolkit() async {
+    let base = URL(string: "http://127.0.0.1:8787")!
+    let box = RequestBox()
+    let client = HostedDeskClient(base: base, license: "k") { request in
+        box.request = request
+        return (Data(#"{"ok":true,"connected":false,"status":"INITIATED"}"#.utf8), 200)
+    }
+    let status = await client.status(toolkit: "calendar")
+    #expect(box.request?.url?.path == "/status")
+    #expect(box.request?.url?.query == "toolkit=calendar")
+    #expect(status.label(for: "Google Calendar") == "Waiting for Google Calendar…")
+    #expect(ProDesk.all.map(\.id) == ["gmail", "slack", "notion", "calendar", "basecamp"])
+}

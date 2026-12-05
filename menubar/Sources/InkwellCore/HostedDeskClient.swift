@@ -12,11 +12,14 @@ public struct HostedDeskStatus: Equatable, Sendable {
         self.error = error
     }
 
-    public var label: String {
+    public var label: String { label(for: "Gmail") }
+
+    /// The status in a few words, naming the product while a sign-in is open.
+    public func label(for product: String) -> String {
         if connected { return "Connected" }
         switch status {
         case "missing": return "Not connected"
-        case "INITIATED", "PENDING", "pending": return "Waiting for Gmail…"
+        case "INITIATED", "PENDING", "pending": return "Waiting for \(product)…"
         case "error": return "Proxy unreachable"
         case "expired": return "Subscription ended"
         case "license": return "Key not accepted"
@@ -70,9 +73,9 @@ public struct HostedDeskClient: Sendable {
         }
     }
 
-    public func status() async -> HostedDeskStatus {
+    public func status(toolkit: String = "gmail") async -> HostedDeskStatus {
         do {
-            let (data, code) = try await transport(request("/status", method: "GET"))
+            let (data, code) = try await transport(request("/status", method: "GET", query: ["toolkit": toolkit]))
             if let refusal = Self.refusal(code: code, data: data) {
                 return HostedDeskStatus(connected: false, status: refusal.status, error: refusal.message)
             }
@@ -145,8 +148,13 @@ public struct HostedDeskClient: Sendable {
         }
     }
 
-    private func request(_ path: String, method: String, body: Data? = nil) -> URLRequest {
-        var request = URLRequest(url: base.appendingPathComponent(path))
+    private func request(_ path: String, method: String, body: Data? = nil, query: [String: String] = [:]) -> URLRequest {
+        var url = base.appendingPathComponent(path)
+        if !query.isEmpty, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            parts.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+            url = parts.url ?? url
+        }
+        var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue("Bearer " + license, forHTTPHeaderField: "authorization")
         if let body {
