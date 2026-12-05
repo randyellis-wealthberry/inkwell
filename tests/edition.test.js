@@ -443,28 +443,37 @@ test("the index prints minutes as a number", () => {
   assert.ok(!html.includes("<b>3</b>") && !html.includes("<i>Lakeside"))
 })
 
-test("a free paper prints the Pro preview, and its button opens the app's Pro window", () => {
+test("a free paper prints the Pro banner: a buy button and a blurred example of two desks", () => {
   const ed = compose(gathering())
   assert.equal(ed.pro.installed, false)
-  assert.equal(ed.pro.cta, "Open the desks with Pro")
+  assert.equal(ed.pro.cta, "Buy a Pro key")
   const html = renderEdition(ed)
   assert.ok(html.includes('class="pro-preview"'))
   assert.ok(html.includes("Your other desks, set in type"))
-  assert.match(html, /<a class="btn pro-btn" id="add-desks" href="inkwell-daily:\/\/desks"[^>]*>Open the desks with Pro<\/a>/)
-  assert.ok(!/<button[^>]*add-desks/.test(html), "no disabled button any more")
+  assert.match(html, /<a class="btn pro-btn" id="add-desks" href="inkwell-daily:\/\/desks"[^>]*>Buy a Pro key <span aria-hidden="true">→<\/span><\/a>/)
   assert.ok(html.includes('data-paywall="inkwell-daily-pro"'))
-  for (const name of ["The Mail Bag", "The City Desk", "The Notebook", "The Day Book", "The Project Desk"]) assert.ok(html.includes(name), name + " is previewed")
-  assert.ok(html.includes("With Pro"))
+  for (const name of ["The Mail Bag", "The City Desk", "The Notebook", "The Day Book", "The Project Desk"]) assert.ok(html.includes(name), name + " is named")
   assert.ok(html.includes("In the Inkwell app"))
-  assert.ok(!html.includes("Coming soon"))
+  assert.ok(html.includes("Already have a key?"))
+  // The example: two desks as they would print, hidden from screen readers,
+  // blurred, and captioned as an example rather than anyone's mail.
+  const sample = (html.match(/<figure class="pro-sample"[\s\S]*?<\/figure>/) || [""])[0]
+  assert.match(sample, /<div class="pro-sample-sheet" aria-hidden="true">/)
+  assert.ok(sample.includes("Gmail") && sample.includes("Slack"))
+  assert.ok(sample.includes("#launch") && sample.includes("Contract redlines"))
+  assert.match(sample, /<figcaption id="pro-sample-cap"><span class="pro-tag">Example<\/span>/)
+  const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"))
+  assert.match(css, /\.pro-preview \{[^}]*border: 2px dotted var\(--gold\)/, "a dotted outline")
+  assert.match(css, /\.pro-sample-sheet \{[^}]*filter: blur\(1\.6px\)/, "slightly out of focus")
+  assert.ok(!/\.pro-sample figcaption \{[^}]*filter:/.test(css), "the caption stays sharp")
 })
 
 test("an ended subscription or a refused key brings the Pro notice back, saying which", () => {
   const expired = renderEdition(compose(gathering({ proInstalled: true, proLicense: "expired" })))
   assert.ok(expired.includes('class="pro-preview"'))
-  assert.ok(expired.includes('href="inkwell-daily://desks"') && expired.includes(">Renew Inkwell Pro</a>"))
-  assert.ok(renderEdition(compose(gathering({ proInstalled: true, proLicense: "upgrade" }))).includes(">Upgrade Inkwell Pro</a>"))
-  assert.ok(renderEdition(compose(gathering({ proInstalled: true, proLicense: "refused" }))).includes(">Check your Pro key</a>"))
+  assert.ok(expired.includes('href="inkwell-daily://desks"') && expired.includes(">Renew Inkwell Pro <span aria-hidden=\"true\">→</span></a>"))
+  assert.ok(renderEdition(compose(gathering({ proInstalled: true, proLicense: "upgrade" }))).includes(">Upgrade Inkwell Pro <span aria-hidden=\"true\">→</span></a>"))
+  assert.ok(renderEdition(compose(gathering({ proInstalled: true, proLicense: "refused" }))).includes(">Check your Pro key <span aria-hidden=\"true\">→</span></a>"))
   assert.ok(expired.includes("Your Pro subscription has ended"))
   assert.ok(expired.includes("Your connected accounts are kept."))
   const refused = renderEdition(compose(gathering({ proInstalled: true, proLicense: "refused" })))
@@ -657,7 +666,8 @@ test("the web copy and the share card never carry a desk", () => {
 test("the free paper's web copy keeps the Pro preview", () => {
   const web = webCopy(renderEdition(compose(gathering()))).html
   assert.ok(web.includes("The Pro desks"))
-  assert.ok(web.includes('<span class="btn pro-btn">Open the desks with Pro</span>'), "the button is plain text on the public copy")
+  assert.ok(web.includes('<span class="btn pro-btn">Buy a Pro key <span aria-hidden="true">→</span></span>'), "the button is plain text on the public copy")
+  assert.ok(web.includes('<span class="pro-tag">Example</span>'), "the example is marked on the public copy too")
   assert.ok(!web.includes("inkwell-daily://desks"), "no link that only works on this Mac")
   assert.ok(!web.includes("pro:start"))
 })
