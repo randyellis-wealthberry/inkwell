@@ -385,19 +385,19 @@ test("a Lemon Squeezy customer reads under their own user id", async () => {
 
 test("/license tells the app the plan, and nothing about the customer", async () => {
   const licenses = scripted({
-    "life-key": { ok: true, userId: "ink_ls_444444444444444444444444", plan: "lifetime", major: 1 },
+    "life-key": { ok: true, userId: "ink_ls_444444444444444444444444", plan: "lifetime", major: 1, email: "owner@example.com" },
     "sub-key": { ok: true, userId: "ink_ls_555555555555555555555555", plan: "subscription", major: null }
   })
   const s = await up(fake(), { licenses })
   try {
-    assert.deepEqual(await (await get(s.base, "/license", "life-key")).json(), { ok: true, plan: "lifetime", major: 1 })
-    assert.deepEqual(await (await get(s.base, "/license", "sub-key")).json(), { ok: true, plan: "subscription", major: null })
+    assert.deepEqual(await (await get(s.base, "/license", "life-key")).json(), { ok: true, plan: "lifetime", major: 1, email: "owner@example.com" })
+    assert.deepEqual(await (await get(s.base, "/license", "sub-key")).json(), { ok: true, plan: "subscription", major: null, email: "" })
     assert.equal((await post(s.base, "/license", "sub-key", {})).status, 405)
     assert.equal((await get(s.base, "/license", "nope")).status, 401)
   } finally { await s.close() }
   const hand = await up(fake())
   try {
-    assert.deepEqual(await (await get(hand.base, "/license", "key-one")).json(), { ok: true, plan: "comp", major: null }, "a hand-made key is a comp")
+    assert.deepEqual(await (await get(hand.base, "/license", "key-one")).json(), { ok: true, plan: "comp", major: null, email: "" }, "a hand-made key is a comp")
   } finally { await hand.close() }
 })
 
@@ -483,8 +483,17 @@ test("/plans lists only https checkout links, with no license", async () => {
   } })
   try {
     const body = await (await fetch(s.base + "/plans")).json()
-    assert.deepEqual(body, { ok: true, plans: [{ id: "monthly", url: "https://inkwell.lemonsqueezy.com/checkout/buy/aaa" }] })
+    assert.deepEqual(body, { ok: true, plans: [{ id: "monthly", url: "https://inkwell.lemonsqueezy.com/checkout/buy/aaa" }], delivery: false })
   } finally { await s.close() }
+})
+
+test("/plans says delivery is on only with both the webhook secret and the store", async () => {
+  const both = await up(fake(), { webhookSecret: HOOK_SECRET, env: { LEMONSQUEEZY_STORE_ID: "4242" } })
+  try { assert.equal((await (await fetch(both.base + "/plans")).json()).delivery, true) } finally { await both.close() }
+  const noStore = await up(fake(), { webhookSecret: HOOK_SECRET, env: {} })
+  try { assert.equal((await (await fetch(noStore.base + "/plans")).json()).delivery, false) } finally { await noStore.close() }
+  const noSecret = await up(fake(), { webhookSecret: "", env: { LEMONSQUEEZY_STORE_ID: "4242" } })
+  try { assert.equal((await (await fetch(noSecret.base + "/plans")).json()).delivery, false) } finally { await noSecret.close() }
 })
 
 test("a name from Object.prototype is not a desk or a toolkit", async () => {

@@ -216,6 +216,10 @@ func proStatusFromService() async {
     }
     let status = await life.license()
     #expect(status == .active(plan: "lifetime", major: 1))
+    let withEmail = HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":true,"plan":"subscription","major":null,"email":"owner@example.com"}"#.utf8), 200) }
+    let details = await withEmail.licenseDetails()
+    #expect(details.email == "owner@example.com")
+    #expect(await ended_email_free(base) == "")
     #expect(status.isPro)
     #expect(status.menuTitle == "Inkwell Pro · Lifetime · version 1")
     #expect(box.request?.url?.path == "/license")
@@ -297,11 +301,18 @@ func checkoutAndClaim() async throws {
 func checkoutPlans() async throws {
     let base = URL(string: "http://127.0.0.1:8787")!
     let client = CheckoutClient(base: base) { _ in
-        (Data(#"{"ok":true,"plans":[{"id":"monthly","url":"https://s.lemonsqueezy.com/checkout/buy/a"},{"id":"yearly","url":"http://s.lemonsqueezy.com/checkout/buy/b"},{"id":"other","url":"https://x"},{"id":"lifetime","url":"https://s.lemonsqueezy.com/checkout/buy/c"}]}"#.utf8), 200)
+        (Data(#"{"ok":true,"delivery":true,"plans":[{"id":"monthly","url":"https://s.lemonsqueezy.com/checkout/buy/a"},{"id":"yearly","url":"http://s.lemonsqueezy.com/checkout/buy/b"},{"id":"other","url":"https://x"},{"id":"lifetime","url":"https://s.lemonsqueezy.com/checkout/buy/c"}]}"#.utf8), 200)
     }
-    let plans = try await client.plans()
-    #expect(plans.map(\.id) == ["monthly", "lifetime"])
-    #expect(plans.map(\.title) == ["Monthly", "Lifetime"])
+    let offer = try await client.plans()
+    #expect(offer.plans.map(\.id) == ["monthly", "lifetime"])
+    #expect(offer.plans.map(\.title) == ["Monthly", "Lifetime"])
+    #expect(offer.delivery)
+
+    let noHook = CheckoutClient(base: base) { _ in (Data(#"{"ok":true,"plans":[]}"#.utf8), 200) }
+    #expect(try await noHook.plans().delivery == false, "no delivery unless the service says so")
+
+    let plain = try #require(CheckoutClient.checkoutURL(CheckoutPlan(id: "monthly", url: URL(string: "https://s.lemonsqueezy.com/checkout/buy/a")!), claim: ""))
+    #expect(plain.query == nil, "no claim and no email: the link is left as it is")
 }
 
 @Test("A pending checkout claim is kept beside the license, and cleared")
@@ -321,4 +332,11 @@ func pendingClaimStore() throws {
     try ProStore.setPendingClaim(nil, file: file)
     #expect(ProStore.pendingClaim(file) == nil)
     #expect(ProStore.license(file) == "k")
+    try ProStore.setEmail("owner@example.com", at: file)
+    #expect(ProStore.email(file) == "owner@example.com")
+    #expect(ProStore.license(file) == "k")
+}
+
+private func ended_email_free(_ base: URL) async -> String {
+    await HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":false,"error":"expired"}"#.utf8), 401) }.licenseDetails().email
 }

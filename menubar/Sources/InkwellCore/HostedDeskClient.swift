@@ -107,25 +107,32 @@ public struct HostedDeskClient: Sendable {
 
     /// What the desks service says this key is. Never throws: a key that
     /// can't be checked right now is `unverified`, not `refused`.
-    public func license() async -> ProStatus {
+    public func license() async -> ProStatus { await licenseDetails().status }
+
+    /// The status, and for a bought key its owner's purchase email (empty
+    /// otherwise), so a renewal checkout can be filled in for them. Never
+    /// throws: a key that can't be checked right now is `unverified`.
+    public func licenseDetails() async -> (status: ProStatus, email: String) {
         do {
             let (data, code) = try await transport(request("/license", method: "GET"))
             if let refusal = Self.refusal(code: code, data: data) {
                 switch refusal.status {
-                case "expired": return .expired
-                case "license": return .refused
-                default: return .unverified(refusal.message)
+                case "expired": return (.expired, "")
+                case "license": return (.refused, "")
+                default: return (.unverified(refusal.message), "")
                 }
             }
             guard code == 200,
                   let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   json["ok"] as? Bool == true else {
-                return .unverified("The desks service answered with an error. Try again in a minute.")
+                return (.unverified("The desks service answered with an error. Try again in a minute."), "")
             }
             let plan = json["plan"] as? String ?? "comp"
-            return .active(plan: plan, major: (json["major"] as? NSNumber)?.intValue)
+            var email = json["email"] as? String ?? ""
+            if email.count > 254 || !email.contains("@") { email = "" }
+            return (.active(plan: plan, major: (json["major"] as? NSNumber)?.intValue), email)
         } catch {
-            return .unverified("The desks service couldn't be reached. The key will be checked again later.")
+            return (.unverified("The desks service couldn't be reached. The key will be checked again later."), "")
         }
     }
 
@@ -164,3 +171,4 @@ public struct HostedDeskClient: Sendable {
         return request
     }
 }
+

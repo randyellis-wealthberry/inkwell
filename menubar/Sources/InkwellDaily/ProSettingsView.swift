@@ -126,9 +126,14 @@ struct ProSettingsView: View {
                 }
                 Spacer()
             }
-            Text("Checkout opens in your browser. When it's done, Pro turns on here by itself.")
+            Text(model.deliveryReady
+                 ? "Checkout opens in your browser. When it's done, Pro turns on here by itself."
+                 : "Checkout opens in your browser. Your key comes in the receipt email; paste it below.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+        if let note = model.purchaseNote {
+            Text(note).font(.caption).foregroundStyle(.primary)
         }
         if let error = model.purchaseError {
             Text(error).font(.caption).foregroundStyle(.red)

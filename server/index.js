@@ -311,7 +311,9 @@ async function handle(req, res, deps) {
   // Public: what the Buy buttons open. No license, nothing private.
   if (path === "/plans" && req.method === "GET") {
     entry.outcome = "plans"
-    return send(res, 200, { ok: true, plans: deps.plans })
+    // `delivery`: whether a bought key comes back to the app by itself. Without
+    // the webhook, the app opens checkout and asks for the emailed key.
+    return send(res, 200, { ok: true, plans: deps.plans, delivery: !!(deps.webhookSecret && deps.storeId) })
   }
 
   // Lemon Squeezy, after a purchase. Only a correctly signed request is read;
@@ -448,7 +450,13 @@ async function handle(req, res, deps) {
       if (req.method !== "GET") return send(res, 405, { ok: false, error: "method not allowed" })
       entry.outcome = "license"
       const plan = ["subscription", "lifetime", "comp"].includes(who.plan) ? who.plan : "comp"
-      return send(res, 200, { ok: true, plan, major: plan === "lifetime" && Number.isInteger(who.major) ? who.major : null })
+      return send(res, 200, {
+        ok: true,
+        plan,
+        major: plan === "lifetime" && Number.isInteger(who.major) ? who.major : null,
+        // The key holder's own purchase email, for filling in a renewal.
+        email: typeof who.email === "string" ? who.email : ""
+      })
     }
 
     if (path === "/status") {

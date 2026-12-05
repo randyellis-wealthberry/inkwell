@@ -74,7 +74,7 @@ test("a hand-made key is a comp license with its old Composio user, and never as
 test("a subscription key opens every version; the request is a form POST to the validate endpoint", async () => {
   const f = lemon(answer({ variant: 102 }))
   const who = await make(f).check(KEY)
-  assert.deepEqual(who, { ok: true, userId: customerUserId(STORE, 6), plan: "subscription", major: null })
+  assert.deepEqual(who, { ok: true, userId: customerUserId(STORE, 6), plan: "subscription", major: null, email: "reader@example.com" })
   assert.equal(f.calls[0].url, VALIDATE_URL)
   assert.equal(f.calls[0].init.method, "POST")
   assert.equal(f.calls[0].init.headers["content-type"], "application/x-www-form-urlencoded")
@@ -234,6 +234,12 @@ test("the cache is bounded", async () => {
   const e = create({ env: ENV, local: localFromEnv({}), fetch: lemon({ status: 404, body: { valid: false } }), limits: { maxEntries: 3 } })
   for (let i = 0; i < 10; i++) await e.check("aaaaaaaa-0000-0000-0000-00000000000" + i)
   assert.equal(e.cached(), 3)
+})
+
+test("a malformed customer email is dropped, not passed on", async () => {
+  const bad = answer()
+  bad.meta.customer_email = "not an email <script>"
+  assert.equal((await make(lemon(bad)).check(KEY)).email, "")
 })
 
 test("variant lists ignore junk", () => {

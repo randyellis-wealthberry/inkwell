@@ -27,6 +27,19 @@ public enum ProStore {
         try write(values, to: url)
     }
 
+    /// The purchase email of the key in use, kept so a renewal or upgrade
+    /// checkout is filled in for the same customer (and its connected accounts).
+    public static func email(_ url: URL) -> String {
+        (read(url)["email"] as? String) ?? ""
+    }
+
+    public static func setEmail(_ email: String, at url: URL) throws {
+        var values = read(url)
+        guard (values["email"] as? String) != email else { return }
+        if email.isEmpty { values.removeValue(forKey: "email") } else { values["email"] = email }
+        try write(values, to: url)
+    }
+
     /// A checkout the app is waiting on: the one-time claim it sent, and when.
     /// Kept here, beside the license and just as private, so a purchase
     /// finished after the app restarts still reaches it.

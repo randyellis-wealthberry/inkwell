@@ -144,8 +144,11 @@ function create(opts) {
     if (!customer) return { ok: false, reason: "license" }
     const variant = positiveInt(meta.variant_id)
     const userId = customerUserId(storeId, customer)
-    if (subscriptions.has(variant)) return { ok: true, userId, plan: "subscription", major: null }
-    if (lifetimes.has(variant)) return { ok: true, userId, plan: "lifetime", major: lifetimes.get(variant) }
+    // The buyer's own email, so a renewal or upgrade checkout can be filled
+    // in for the same customer. Only ever returned to the key's holder.
+    const email = typeof meta.customer_email === "string" && meta.customer_email.length <= 254 && /^[^\s@]+@[^\s@]+$/.test(meta.customer_email) ? meta.customer_email : ""
+    if (subscriptions.has(variant)) return { ok: true, userId, plan: "subscription", major: null, email }
+    if (lifetimes.has(variant)) return { ok: true, userId, plan: "lifetime", major: lifetimes.get(variant), email }
     return { ok: false, reason: "license" }
   }
 

@@ -16,6 +16,14 @@ public struct CheckoutPlan: Identifiable, Equatable, Sendable {
     }
 }
 
+/// The Buy buttons, and whether a bought key comes back to the app by itself
+/// (the service's purchase webhook is set up). When it doesn't, the reader
+/// pastes the key from the receipt email.
+public struct CheckoutOffer: Equatable, Sendable {
+    public let plans: [CheckoutPlan]
+    public let delivery: Bool
+}
+
 /// What collecting a bought key turned up.
 public enum ClaimResult: Equatable, Sendable {
     case key(String)
@@ -57,25 +65,26 @@ public struct CheckoutClient: Sendable {
     public static func checkoutURL(_ plan: CheckoutPlan, claim: String, email: String? = nil) -> URL? {
         guard var parts = URLComponents(url: plan.url, resolvingAgainstBaseURL: false) else { return nil }
         var items = parts.queryItems ?? []
-        items.append(URLQueryItem(name: "checkout[custom][claim]", value: claim))
+        if !claim.isEmpty { items.append(URLQueryItem(name: "checkout[custom][claim]", value: claim)) }
         if let email, !email.isEmpty { items.append(URLQueryItem(name: "checkout[email]", value: email)) }
-        parts.queryItems = items
+        parts.queryItems = items.isEmpty ? nil : items
         return parts.url
     }
 
-    public func plans() async throws -> [CheckoutPlan] {
+    public func plans() async throws -> CheckoutOffer {
         let (data, code) = try await transport(URLRequest(url: base.appendingPathComponent("/plans")))
         guard code == 200,
               let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let list = json["plans"] as? [[String: Any]] else {
             throw HostedDeskError.message("The plans couldn't be loaded.")
         }
-        return list.compactMap { item in
+        let plans: [CheckoutPlan] = list.compactMap { item in
             guard let id = item["id"] as? String, ["monthly", "yearly", "lifetime"].contains(id),
                   let text = item["url"] as? String, let url = URL(string: text),
                   url.scheme?.lowercased() == "https" else { return nil }
             return CheckoutPlan(id: id, url: url)
         }
+        return CheckoutOffer(plans: plans, delivery: json["delivery"] as? Bool == true)
     }
 
     public func claim(_ claim: String) async -> ClaimResult {

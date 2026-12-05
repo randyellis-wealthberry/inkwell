@@ -85,6 +85,10 @@ final class InkwellModel {
     var connectingDesk: String?
     /// The Buy buttons, from the desks service.
     var plans: [CheckoutPlan] = []
+    /// Whether a bought key comes back by itself; otherwise it's pasted.
+    var deliveryReady = false
+    /// Said after opening a checkout that won't deliver the key by itself.
+    var purchaseNote: String?
     /// Set while the app waits for a checkout it opened to finish.
     var waitingForPurchase = false
     var purchaseError: String?
@@ -265,9 +269,11 @@ final class InkwellModel {
         // key shows as being checked.
         if !was.isPro || keyChanged { pro = .checking }
         proTask = Task {
-            let now = await client.license()
+            let (now, email) = await client.licenseDetails()
             guard !Task.isCancelled else { return }
             self.pro = now
+            // Remember who bought this key, for filling in a renewal.
+            if now.isPro, !email.isEmpty { try? ProStore.setEmail(email, at: InkwellPaths.proFile()) }
             self.onStatusChange?()
             if now.isPro { self.refreshDesks() }
             if rebuildIfActivated, now.isPro, !was.isPro, self.status.latest != nil { self.resetLatest() }
@@ -301,9 +307,11 @@ final class InkwellModel {
     }
 
     func loadPlans() {
-        guard let client = checkoutClient() else { plans = []; return }
+        guard let client = checkoutClient() else { plans = []; deliveryReady = false; return }
         Task {
-            self.plans = (try? await client.plans()) ?? []
+            let offer = try? await client.plans()
+            self.plans = offer?.plans ?? []
+            self.deliveryReady = offer?.delivery ?? false
         }
     }
 
@@ -311,8 +319,18 @@ final class InkwellModel {
     /// the key to come back. The claim is kept in pro.json, so a purchase
     /// finished after a restart still arrives.
     func buy(_ plan: CheckoutPlan) {
+        let email = ProStore.email(InkwellPaths.proFile())
+        purchaseError = nil
+        // No webhook on the service: the key can only come by email, so don't
+        // promise otherwise or wait for it.
+        guard deliveryReady else {
+            guard let url = CheckoutClient.checkoutURL(plan, claim: "", email: email) else { return }
+            NSWorkspace.shared.open(url)
+            purchaseNote = "When the checkout is done, paste the key from your receipt email below."
+            return
+        }
         guard let claim = CheckoutClient.makeClaim(),
-              let url = CheckoutClient.checkoutURL(plan, claim: claim) else {
+              let url = CheckoutClient.checkoutURL(plan, claim: claim, email: email) else {
             purchaseError = "The checkout couldn't be opened."
             return
         }
@@ -322,7 +340,7 @@ final class InkwellModel {
             purchaseError = "The purchase couldn't be prepared: \(error.localizedDescription)"
             return
         }
-        purchaseError = nil
+        purchaseNote = nil
         NSWorkspace.shared.open(url)
         waitForPurchase(claim, until: Date().addingTimeInterval(30 * 60))
     }
