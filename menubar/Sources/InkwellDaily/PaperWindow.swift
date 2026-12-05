@@ -77,6 +77,9 @@ final class PaperWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
           var root = document.documentElement.style;
           for (var k in s.vars) root.setProperty(k, s.vars[k]);
           if (s.look) document.documentElement.setAttribute("data-style", s.look);
+          // The tone picks the dark or light grain and creases.
+          if (s.vars && s.vars["color-scheme"] === "dark") document.documentElement.setAttribute("data-tone", "dark");
+          else if (s.vars && s.vars["color-scheme"]) document.documentElement.removeAttribute("data-tone");
           if (s.texture) {
             var html = document.documentElement;
             if (s.texture.grain) html.setAttribute("data-grain", "on"); else html.removeAttribute("data-grain");

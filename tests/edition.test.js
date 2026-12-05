@@ -498,6 +498,19 @@ test("grain and creases switch on as page attributes, sit under the type, and st
   assert.match(grainOnly, /<html lang="en" data-style="table" data-grain="on"(?: data-tone="(?:dark|light)")?>/, "only a real true turns one on")
 })
 
+test("on a dark theme the creases are dark: no bright crest across the page", () => {
+  const html = renderEdition(compose(gathering({ paperTexture: { creases: true } })))
+  const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"))
+  const block = (css.match(/\[data-tone="dark"\]\[data-creases="on"\] \{ --tex-creases:[\s\S]*?; \}/) || [""])[0]
+  assert.ok(block, "a dark crease set exists")
+  const whites = [...block.matchAll(/rgba\(255,255,255,([\d.]+)\)/g)].map(m => Number(m[1]))
+  assert.ok(whites.length > 0)
+  assert.ok(Math.max(...whites) <= 0.04, "the lit side is a whisper on dark paper, never a bright line")
+  const light = (css.match(/\[data-creases="on"\] \{ --tex-creases:[\s\S]*?; \}/) || [""])[0]
+  const lightMax = Math.max(...[...light.matchAll(/rgba\(255,255,24[68],([\d.]+)\)/g)].map(m => Number(m[1])))
+  assert.ok(lightMax > 0.1, "cream paper keeps its lit crest")
+})
+
 test("restyle puts an edition in the texture now chosen, and takes it out again", () => {
   const { restyle, styleTokens } = require("../lib/render.js")
   const html = renderEdition(compose(gathering()))
