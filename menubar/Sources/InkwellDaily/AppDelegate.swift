@@ -66,13 +66,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func showProSettings(_ request: DeskRequest?) {
         if proWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 520, height: 540),
+                contentRect: NSRect(x: 0, y: 0, width: 560, height: 640),
                 styleMask: [.titled, .closable],
                 backing: .buffered,
                 defer: false
             )
             window.title = "Inkwell Pro"
             window.isReleasedWhenClosed = false
+            // The paste-up: the desk is the paper's pressed tone, running under
+            // the titlebar, so the chrome disappears into the light print.
+            // The masthead carries the name, so the titlebar shows none.
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.appearance = NSAppearance(named: .aqua)
+            window.backgroundColor = NSColor(srgbRed: 0xE8 / 255, green: 0xE2 / 255, blue: 0xD3 / 255, alpha: 1)
             window.center()
             proWindow = window
         }
@@ -218,13 +225,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openSettings() {
         if settingsWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 500, height: 620),
+                contentRect: NSRect(x: 0, y: 0, width: 560, height: 680),
                 styleMask: [.titled, .closable, .miniaturizable],
                 backing: .buffered,
                 defer: false
             )
             window.title = "Inkwell Settings"
             window.isReleasedWhenClosed = false
+            // The paste-up: the desk is the paper's pressed tone, running under
+            // the titlebar, so the chrome goes light and disappears; the
+            // clippings lift off it on shadow alone. The masthead carries the
+            // name, so the titlebar shows none.
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.appearance = NSAppearance(named: .aqua)
+            window.backgroundColor = NSColor(srgbRed: 0xE8 / 255, green: 0xE2 / 255, blue: 0xD3 / 255, alpha: 1)
             window.contentView = NSHostingView(rootView: SettingsView(model: model))
             window.center()
             settingsWindow = window

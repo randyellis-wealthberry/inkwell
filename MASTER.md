@@ -1,0 +1,115 @@
+# Inkwell — Design system (MASTER.md)
+
+The paper's visual universe: a morning newspaper printed nightly from the
+reader's own machine. Every surface is print matter. The one feeling: **the
+quiet of a paper that was set overnight and is waiting on the desk.**
+
+Validated theses (paint pipeline, Dec 2026):
+
+- **Interaction thesis:** fast print-room motion — 120–160 ms ease-out fades,
+  a 4 pt drop on open, hover presses into the paper (pressed ground, 120 ms,
+  no scale), controls apply instantly. No bounce, no elastic, no scroll
+  reveals, no glass, no glow. Reduce Motion keeps the fades and drops the
+  offset.
+- **Visual thesis (settings windows), "The Paste-up":** sections are
+  newsprint clippings laid on the paste desk — the paper's own pressed tone
+  as the desk, each section its own lifted paper block with a small printed
+  header, native controls on the paper. The front-page panel (InkwellPanel.swift) keeps its
+  own flat-sheet look; the settings windows are the paste-up of the same
+  brand.
+
+Allowed patterns (the deliberate devices): paper ground, blackletter
+nameplate, mono kickers, hairline rules, dot leaders, stamps, numbered
+items, form-box fields, clipped paper blocks with lift shadows and ±0.3°
+tilt, a pressed-paper desk behind settings only.
+
+## Tokens
+
+SwiftUI constants live in `InkwellPanel.swift` (Paper, PaperType) and
+`PaperSettingsKit.swift` (paste-up additions). This file is canonical.
+
+### Color — the paper (light only; print is print in both appearances)
+
+| Token | Hex | Role |
+|---|---|---|
+| `ground` | `#f4f0e6` | newsprint sheet |
+| `pressed` | `#e8e2d3` | hover / press ground on paper |
+| `ink` | `#151513` | type, ink band, ink buttons |
+| `inkSoft` | `#3b3a34` | secondary type, row labels in the panel |
+| `inkFaint` | `#66625a` | captions, kickers (5.3:1 on ground) |
+| `rule` | `#a6a08f` | hairlines, dot leaders |
+| `stamp` | `#8c2f27` | the red stamp: PRO, warnings, errors |
+| `stampOnInk` | `#e8b4a6` | the stamp as it sits on the ink band |
+| `dateOnInk` | ground @ 72% | dateline type on the ink band |
+| `field` | `#fefbf2` | filled-in form boxes |
+| `fieldRule` | `#8a8577` | a form box's outline (3.2:1 on ground, 3.6:1 on field; a hairline `rule` is only 2.3:1, too faint to mark an input) |
+
+### Color — the paste desk (settings windows only)
+
+| Token | Hex | Role |
+|---|---|---|
+| `desk` | `#e8e2d3` (= `pressed`) | the desk behind the clippings — light print throughout, no dark surface |
+| `deskLabel` | `#66625a` (= `inkFaint`) | a label on the desk, should one ever print there (4.7:1) |
+
+### Type
+
+| Token | Face | Size | Use |
+|---|---|---|---|
+| `plate(n)` | UnifrakturCook Bold (bundled; falls back to New York bold) | 24–32 | nameplate, reversed out of the ink band |
+| `serif(n)` | New York (system serif) | 13 | row labels |
+| `serif(n).italic()` | New York italic | 11–13 | decks, captions, notes |
+| `mono(n)` | SF Mono | 9–11 | kickers (semibold, tracked 1.1, uppercase), datelines, keys, counts |
+
+macOS text floor: nothing under 9 pt, and 9 pt is only ever mono uppercase.
+
+### Spacing (4 pt grid)
+
+Window margins 20 · clip padding 12/16 · between clips 12 · between rows 8–12 ·
+section head to first row 12 · caption offset 4.
+
+### Radii
+
+Window 9 · clip 4 · buttons and fields 5–6 · stamp 2.
+
+### Elevation
+
+The paper lies flat (panel: no shadows). On the paste desk only, a clip
+lifts: shadow 1 = black 20%, radius 8, y 3; shadow 2 = black 10%, radius 2,
+y 1. Soft, so it reads as paper thickness on the light desk, never as a
+drop shadow. Nothing else casts anything.
+
+### Motion
+
+| Token | Value |
+|---|---|
+| hover / press | 120 ms ease-out, pressed-ground fill, no scale |
+| open | 160 ms ease-out fade + 4 pt drop (staggered lead, 120 ms later) |
+| close | 100 ms ease-in fade |
+| Reduce Motion | fades only, no offset, no stagger |
+
+## Base components
+
+- **Masthead** — the broadsheet header: blackletter nameplate in ink on the
+  paper (Settings 40 pt, panel 32 pt), a thick–thin rule, the topic and
+  dateline row beneath, and Pro as a tilted red rubber stamp. Never a dark
+  band. In the settings windows it sits in the first paper clip, tilted
+  −0.35°; the menu-bar panel wears it directly on its ground.
+- **Desk clip** — a paper block: mono kicker over a hairline, rows inside,
+  optional italic footer; tilt −0.3° or +0.3°, alternating; never more.
+- **Row** — serif 13 label left (caption italic 11 under it), control
+  right, 8–12 gap. Hover presses into the paper. With a leader, a dot line
+  runs from the name to the value (printed choices read as index entries).
+- **Printed choice** — the current value in serif 12.5 with a small mono
+  caret on a hover-pressed ground; opens the system menu underneath.
+- **Paper switch** — a 37 × 21 capsule: ink track and ground knob when on,
+  pressed-paper track (1 pt rule) and ink-soft knob when off; 120 ms
+  ease-out. Replaces the stock green switch; Toggle a11y semantics stay.
+- **Leader row** — title, dot leader, key/count; hover pressed ground.
+- **Switch / picker** — native macOS controls; settings apply at once.
+- **Stamp** — bordered mono chip, stamp red (stampOnInk on the ink band).
+- **Field** — plain text on the field ground, 1 pt `fieldRule` border, serif 13.
+- **Ink button** — the one filled button (ink fill, ground text), for a
+  completing action only (Activate, Save).
+- **Quiet button** — serif 12.5 text, pressed ground on hover; destructive
+  state in stamp red.
+- **Notice** — serif 12 in stamp red, for what needs fixing.

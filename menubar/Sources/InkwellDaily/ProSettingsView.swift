@@ -2,9 +2,11 @@ import AppKit
 import InkwellCore
 import SwiftUI
 
-/// The Pro window. A reader without Pro sees what it adds and where to put
-/// a key; a reader with Pro sees their five desks and connects each one.
-/// The desks service's address sits under Advanced: a customer never needs it.
+// The Pro window, set as clippings on the paste desk (see PaperSettingsKit).
+// A reader without Pro sees what it adds and where to put a key; a reader
+// with Pro sees their five desks and connects each one. The desks service's
+// address sits under Advanced: a customer never needs it.
+
 struct ProSettingsView: View {
     let model: InkwellModel
     /// Set when a link in the paper opened this window for one desk.
@@ -25,28 +27,32 @@ struct ProSettingsView: View {
     private var trimmedKey: String { key.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        Form {
+        PasteDesk {
+            PasteMasthead(kicker: "Inkwell Pro", stamp: model.pro.isPro)
             if let request {
-                Section {
-                    Label(request.instruction, systemImage: "arrow.turn.down.right")
+                DeskClip(title: "This desk", tilt: .right) {
+                    Text(request.instruction)
+                        .font(PaperType.serif(13))
+                        .foregroundStyle(Paper.ink)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-
-            statusSection
+            planClip
 
             if model.pro.isPro && !changingKey {
-                desksSection
-                paperSection
-                licenseSection
+                desksClip
+                paperClip
+                licenseClip
             } else {
-                if !model.pro.isPro { pitchSection }
-                keySection
+                if !model.pro.isPro {
+                    pitchClip
+                }
+                keyClip
             }
 
-            advancedSection
+            advancedClip
         }
-        .formStyle(.grouped)
-        .frame(width: 520, height: 540)
+        .frame(width: 560)
         .onAppear {
             model.refreshPro()
             model.refreshDesks()
@@ -58,85 +64,85 @@ struct ProSettingsView: View {
         }
     }
 
-    // MARK: Sections
+    // MARK: The plan
 
-    private var statusSection: some View {
-        Section {
-            HStack(spacing: 10) {
-                ProBadge(status: model.pro)
+    private var planClip: some View {
+        DeskClip(title: "Your plan", tilt: .left, footer: model.pro.detail) {
+            HStack(spacing: 8) {
+                if model.pro.isPro {
+                    PaperStamp(text: "PRO").help(model.pro.planLabel)
+                }
                 Text(model.pro == .free ? "Inkwell" : model.pro.planLabel)
-                    .font(.headline)
-                if model.pro == .checking { ProgressView().controlSize(.small) }
+                    .font(PaperType.serif(15, weight: .semibold))
+                    .foregroundStyle(Paper.ink)
+                if model.pro == .checking {
+                    ProgressView().controlSize(.small)
+                }
                 Spacer()
             }
-            if let detail = model.pro.detail {
-                Text(detail)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
+            .accessibilityElement(children: .combine)
         }
     }
 
-    private var pitchSection: some View {
-        Section("What Pro adds") {
+    // MARK: What Pro adds
+
+    private var pitchClip: some View {
+        DeskClip(title: "What Pro adds", tilt: .right) {
             ForEach(ProDesk.all) { item in
-                LabeledContent {
-                    Text(item.line).foregroundStyle(.secondary)
-                } label: {
-                    Text(item.persona)
-                    Text(item.product)
-                }
+                PaperRow(label: item.product, caption: item.persona + " — " + item.line) {}
+                    .accessibilityElement(children: .combine)
             }
-            LabeledContent("The integrations library") {
-                Text("Every app you've connected, on one page.").foregroundStyle(.secondary)
-            }
-            LabeledContent("The front-page photo") {
-                Text("A new picture every morning.").foregroundStyle(.secondary)
-            }
-            buyRow
+            PaperRow(label: "The integrations library", caption: "Every app you've connected, on one page.") {}
+            PaperRow(label: "The front-page photo", caption: "A new picture every morning.") {}
+            buyRows
         }
     }
 
     @ViewBuilder
-    private var buyRow: some View {
+    private var buyRows: some View {
         if model.waitingForPurchase {
-            HStack {
-                ProgressView().controlSize(.small)
-                Text("Waiting for your purchase to finish…")
-                Spacer()
-                Button("Stop Waiting") { model.stopWaitingForPurchase() }
+            PaperRow(label: "Waiting for your purchase to finish…") {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    PlainRowButton("Stop Waiting") { model.stopWaitingForPurchase() }
+                }
             }
-            Text("Finish the checkout in your browser. Pro turns on here by itself; the key is also in your receipt email.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         } else if model.plans.isEmpty {
-            HStack {
-                Button(buyLabel == "Buy Pro:" ? "Buy Inkwell Pro" : String(buyLabel.dropLast()) + " Inkwell Pro") {}
+            HStack(spacing: 8) {
+                InkActionButton(title: buyLabel == "Buy Pro:" ? "Buy Inkwell Pro" : String(buyLabel.dropLast()) + " Inkwell Pro", action: {})
                     .disabled(true)
                 Text("Checkout opens soon.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(PaperType.serif(11.5).italic())
+                    .foregroundStyle(Paper.inkFaint)
             }
         } else {
-            HStack {
+            HStack(spacing: 8) {
                 Text(buyLabel)
+                    .font(PaperType.serif(12))
+                    .foregroundStyle(Paper.inkFaint)
                 ForEach(model.plans) { plan in
-                    Button(plan.title) { model.buy(plan) }
-                        .buttonStyle(.borderedProminent)
+                    InkActionButton(title: plan.title) { model.buy(plan) }
                 }
                 Spacer()
             }
-            Text(model.deliveryReady
-                 ? "Checkout opens in your browser. When it's done, Pro turns on here by itself."
-                 : "Checkout opens in your browser. Your key comes in the receipt email; paste it below.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
+        Text(model.deliveryReady
+             ? "Checkout opens in your browser. When it's done, Pro turns on here by itself."
+             : "Checkout opens in your browser. Your key comes in the receipt email; paste it below.")
+            .font(PaperType.serif(11.5).italic())
+            .foregroundStyle(Paper.inkFaint)
+            .fixedSize(horizontal: false, vertical: true)
         if let note = model.purchaseNote {
-            Text(note).font(.caption).foregroundStyle(.primary)
+            Text(note)
+                .font(PaperType.serif(11.5))
+                .foregroundStyle(Paper.ink)
+                .fixedSize(horizontal: false, vertical: true)
         }
         if let error = model.purchaseError {
-            Text(error).font(.caption).foregroundStyle(.red)
+            Text(error)
+                .font(PaperType.serif(11.5))
+                .foregroundStyle(Paper.stamp)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -148,34 +154,35 @@ struct ProSettingsView: View {
         }
     }
 
-    private var keySection: some View {
-        Section(model.pro == .free ? "Already have a key?" : "License key") {
-            TextField("Paste your license key", text: $key)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { activate() }
-            HStack {
-                Button("Activate") { activate() }
-                    .buttonStyle(.borderedProminent)
+    // MARK: The key
+
+    private var keyClip: some View {
+        DeskClip(
+            title: model.pro == .free ? "Already have a key?" : "License key",
+            tilt: .left,
+            footer: "Your key is in the receipt email. It's kept on this Mac only, readable by you alone."
+        ) {
+            HStack(spacing: 8) {
+                PaperField(prompt: "Paste your license key", text: $key, width: 250) {
+                    activate()
+                }
+                InkActionButton(title: "Activate") { activate() }
                     .disabled(trimmedKey.isEmpty || model.pro == .checking)
                 if changingKey {
-                    Button("Cancel") { key = ""; changingKey = false }
+                    PlainRowButton("Cancel") { key = ""; changingKey = false }
                 }
                 Spacer()
             }
-            Text("Your key is in the receipt email. It's kept on this Mac only, readable by you alone.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 
-    private var desksSection: some View {
-        Section("Your desks") {
+    // MARK: The desks
+
+    private var desksClip: some View {
+        DeskClip(title: "Your desks", tilt: .right, footer: "Connect opens a read-only sign-in in your browser. Nothing is posted.") {
             ForEach(ProDesk.all) { item in
                 deskRow(item)
             }
-            Text("Connect opens a read-only sign-in in your browser. Nothing is posted.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 
@@ -183,45 +190,60 @@ struct ProSettingsView: View {
         let status = model.deskStatus[item.id]
         let connected = status?.connected ?? false
         let busy = model.connectingDesk == item.id
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.product).fontWeight(request?.desk == item.id ? .semibold : .regular)
-                    Text(item.persona).font(.caption).foregroundStyle(.secondary)
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.product)
+                        .font(PaperType.serif(13, weight: request?.desk == item.id ? .semibold : .regular))
+                        .foregroundStyle(Paper.ink)
+                    Text(item.persona)
+                        .font(PaperType.serif(11).italic())
+                        .foregroundStyle(Paper.inkFaint)
                 }
-                Spacer()
+                Spacer(minLength: 12)
                 if busy { ProgressView().controlSize(.small) }
                 Text(status.map { $0.label(for: item.product) } ?? "Checking…")
-                    .foregroundStyle(connected ? Color.green : Color.secondary)
-                Button(connected ? "Reconnect" : "Connect") { model.connectDesk(item.id) }
+                    .font(PaperType.serif(12))
+                    .foregroundStyle(connected ? Paper.inkSoft : Paper.inkFaint)
+                PlainRowButton(connected ? "Reconnect" : "Connect") { model.connectDesk(item.id) }
                     .disabled(model.connectingDesk != nil)
             }
             if let error = status?.error, !connected {
-                Text(error).font(.caption).foregroundStyle(.red)
+                Text(error)
+                    .font(PaperType.serif(11))
+                    .foregroundStyle(Paper.stamp)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    private var paperSection: some View {
-        Section {
-            HStack {
-                Button("Set Today's Paper Again") { model.resetLatest() }
-                    .disabled(model.isBuilding)
-                if model.isBuilding { ProgressView().controlSize(.small) }
-                Spacer()
+    // MARK: The paper
+
+    private var paperClip: some View {
+        DeskClip(title: "The paper", tilt: .left, footer: "A desk you've just connected prints on the next paper.") {
+            PaperRow(label: "Set today's paper again", caption: resetCaption) {
+                HStack(spacing: 6) {
+                    if model.isBuilding { ProgressView().controlSize(.small) }
+                    PlainRowButton("Reset") { model.resetLatest() }
+                        .disabled(model.isBuilding)
+                }
             }
-            Text("A desk you've just connected prints on the next paper.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 
-    private var licenseSection: some View {
-        Section("License") {
-            LabeledContent("Key", value: "Saved on this Mac")
-            HStack {
-                Button("Change Key…") { changingKey = true }
-                Button("Remove Key…", role: .destructive) { confirmRemove = true }
+    private var resetCaption: String {
+        model.isBuilding ? "Resetting the paper…" : "Prints the newest edition with every desk you've connected"
+    }
+
+    // MARK: The license
+
+    private var licenseClip: some View {
+        DeskClip(title: "License", tilt: .right) {
+            PaperRow(label: "Key", caption: "Saved on this Mac") {}
+                .accessibilityElement(children: .combine)
+            HStack(spacing: 4) {
+                PlainRowButton("Change Key…") { changingKey = true }
+                PlainRowButton("Remove Key…", destructive: true) { confirmRemove = true }
                 Spacer()
             }
         }
@@ -232,21 +254,34 @@ struct ProSettingsView: View {
         }
     }
 
-    private var advancedSection: some View {
-        Section {
-            DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
-                TextField("Desks service", text: $serviceURL)
-                    .textFieldStyle(.roundedBorder)
-                HStack {
-                    Button("Save") { model.setDeskService(serviceURL) }
+    // MARK: Advanced
+
+    private var advancedClip: some View {
+        DeskClip(title: "Advanced", tilt: .left, footer: showAdvanced ? advancedFooter : nil) {
+            HStack(spacing: 6) {
+                Button {
+                    withAnimation(.easeOut(duration: 0.12)) { showAdvanced.toggle() }
+                } label: {
+                    LeaderLabel(title: "Desks service", key: showAdvanced ? "▾" : "›")
+                }
+                .buttonStyle(LeaderButtonStyle())
+                .accessibilityLabel("Desks service")
+                .accessibilityHint("The service that checks the key and reads the desks")
+                .accessibilityValue(showAdvanced ? "Expanded" : "Collapsed")
+            }
+            if showAdvanced {
+                HStack(spacing: 8) {
+                    PaperField(prompt: "Desks service", text: $serviceURL, width: 250)
+                    PlainRowButton("Save") { model.setDeskService(serviceURL) }
                         .disabled(serviceURL.trimmingCharacters(in: .whitespaces) == model.desk.proxyUrl)
                     Spacer()
                 }
-                Text("The service that checks the key and reads the desks. Leave it as it is unless Inkwell support asks you to change it.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private var advancedFooter: String {
+        "The service that checks the key and reads the desks. Leave it as it is unless Inkwell support asks you to change it."
     }
 
     private func activate() {

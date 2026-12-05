@@ -5,7 +5,7 @@ import SwiftUI
 
 // The menu bar panel: a clipping of the front page under the inkwell icon.
 // A fixed Inkwell look whatever the paper's theme: newsprint, ink, a
-// blackletter nameplate reversed out of an ink band, the lead story, an index
+// blackletter nameplate over a thick–thin rule, the lead story, an index
 // with dot leaders, and Pro as a boxed classified.
 //
 // Motion is one moment: the panel fades and drops 4 pt into place in 160 ms
@@ -283,14 +283,23 @@ struct InkwellPanelView: View {
         .environment(\.colorScheme, .light)
     }
 
-    // The reversed nameplate: blackletter out of an ink band, the dateline under a hairline.
+    // The broadsheet masthead, the same construction as the settings windows:
+    // the blackletter in ink, a thick–thin rule, the dateline, and Pro as a
+    // rubber stamp rather than a reversed band.
     private var nameplate: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Inkwell")
-                .font(PaperType.plate(32))
-                .foregroundStyle(Paper.ground)
-                .accessibilityAddTraits(.isHeader)
-            Rectangle().fill(Paper.ground.opacity(0.35)).frame(height: 1).padding(.top, 9)
+            HStack(alignment: .center, spacing: 8) {
+                Text("Inkwell")
+                    .font(PaperType.plate(32))
+                    .foregroundStyle(Paper.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                if model.pro.isPro {
+                    RubberStamp(text: "PRO", small: true)
+                        .accessibilityLabel("Inkwell Pro")
+                }
+            }
+            DoubleRule().padding(.top, 9)
             HStack(spacing: 8) {
                 Text(dateline).lineLimit(1)
                 Spacer(minLength: 4)
@@ -298,27 +307,17 @@ struct InkwellPanelView: View {
                     Text("No. \(model.status.editionCount)")
                         .accessibilityLabel("Edition number \(model.status.editionCount)")
                 }
-                if model.pro.isPro {
-                    Text("PRO")
-                        .font(PaperType.mono(9, weight: .bold))
-                        .tracking(1.3)
-                        .foregroundStyle(Paper.stampOnInk)
-                        .padding(.horizontal, 5).padding(.vertical, 2)
-                        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Paper.stampOnInk, lineWidth: 1))
-                        .accessibilityLabel("Inkwell Pro")
-                }
             }
             .font(PaperType.mono(9.5))
             .tracking(1)
             .textCase(.uppercase)
-            .foregroundStyle(Paper.dateOnInk)
+            .foregroundStyle(Paper.inkFaint)
             .padding(.top, 7)
         }
         .padding(.horizontal, 16)
         .padding(.top, 14)
         .padding(.bottom, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Paper.ink)
     }
 
     private var dateline: String {
@@ -528,7 +527,8 @@ struct InkwellPanelView: View {
 // MARK: - Rows and buttons
 
 /// "Every edition ............ 26": the title, a dotted leader, the key.
-private struct LeaderLabel: View {
+/// Shared with the settings windows (PaperSettingsKit.swift).
+struct LeaderLabel: View {
     let title: String
     let key: String
 
@@ -554,7 +554,7 @@ private struct LeaderLabel: View {
     }
 }
 
-private struct LeaderRow: View {
+struct LeaderRow: View {
     let title: String
     let key: String
     let action: () -> Void
@@ -569,7 +569,7 @@ private struct LeaderRow: View {
 }
 
 /// A dotted rule, drawn once (no animation).
-private struct DotLeader: View {
+struct DotLeader: View {
     var body: some View {
         GeometryReader { proxy in
             Path { path in
@@ -583,7 +583,8 @@ private struct DotLeader: View {
 }
 
 /// Index rows: a pressed-paper ground on hover (120 ms) and on press; faded when disabled.
-private struct LeaderButtonStyle: ButtonStyle {
+/// Shared with the settings windows (PaperSettingsKit.swift).
+struct LeaderButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         LeaderButtonBody(configuration: configuration)
     }
