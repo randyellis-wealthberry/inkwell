@@ -27,6 +27,9 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/$EXECUTABLE"
 cp "$MENUBAR/Resources/Assets.car" "$MENUBAR/Resources/AppIcon.icns" "$APP/Contents/Resources/"
+# The menu panel's masthead face (SIL Open Font License, shipped with its license).
+mkdir -p "$APP/Contents/Resources/Fonts"
+cp "$MENUBAR/Resources/Fonts/UnifrakturCook-Bold.ttf" "$MENUBAR/Resources/Fonts/OFL.txt" "$APP/Contents/Resources/Fonts/"
 sed -e "s/__VERSION__/$VERSION/g" -e "s/__BUILD__/$BUILD/g" "$MENUBAR/Info.plist.in" > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 
