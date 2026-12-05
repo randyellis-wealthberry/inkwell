@@ -479,6 +479,50 @@ test("an older lifetime key brings the notice back as an upgrade, kept off the w
   assert.ok(!webCopy(html).html.includes("Upgrade to keep your integrations"))
 })
 
+test("grain and creases switch on as page attributes, sit under the type, and stay off paper prints", () => {
+  const off = renderEdition(compose(gathering()))
+  assert.match(off, /<html lang="en" data-style="table">/, "off by default")
+  const ed = compose(gathering({ paperTexture: { grain: true, creases: true } }))
+  const html = renderEdition(ed)
+  assert.match(html, /<html lang="en" data-style="table" data-grain="on" data-creases="on">/)
+  const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"))
+  assert.match(css, /\[data-grain="on"\] \{ --tex-grain: url\("data:image\/svg\+xml,/)
+  assert.match(css, /\[data-creases="on"\] \{ --tex-creases: url\("data:image\/svg\+xml,/)
+  assert.match(css, /\.sheet::after \{[^}]*z-index: -1;/, "beneath the words")
+  assert.match(css, /@media print \{[\s\S]*\.sheet::after \{ display: none !important; \}/, "not on a printed paper")
+  const grainOnly = renderEdition(compose(gathering({ paperTexture: { grain: true, creases: "yes" } })))
+  assert.match(grainOnly, /<html lang="en" data-style="table" data-grain="on">/, "only a real true turns one on")
+})
+
+test("restyle puts an edition in the texture now chosen, and takes it out again", () => {
+  const { restyle, styleTokens } = require("../lib/render.js")
+  const html = renderEdition(compose(gathering()))
+  const on = restyle(html, null, "inkwell", "sky", { grain: true, creases: false })
+  assert.match(on, /<html lang="en" data-style="sky" data-grain="on">/)
+  const off = restyle(on, null, "inkwell", "sky", { grain: false, creases: false })
+  assert.match(off, /<html lang="en" data-style="sky">/)
+  assert.deepEqual(styleTokens(null, "inkwell", "flat", { creases: true }).texture, { grain: false, creases: true })
+})
+
+test("a scene style and the texture survive reading the settings", () => {
+  const P = require("../lib/platform.js")
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path")
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "inkwell-cfg-"))
+  const file = path.join(dir, "config.json")
+  try {
+    for (const style of ["table", "sky", "space", "nomad", "overlook", "tropical", "flat"]) {
+      fs.writeFileSync(file, JSON.stringify({ style }))
+      assert.equal(P.readConfig(file).style, style)
+    }
+    fs.writeFileSync(file, JSON.stringify({ style: "nonsense", texture: { grain: true, creases: 1 } }))
+    const cfg = P.readConfig(file)
+    assert.equal(cfg.style, "table")
+    assert.deepEqual(cfg.texture, { grain: true, creases: false })
+    fs.writeFileSync(file, "{}")
+    assert.deepEqual(P.readConfig(file).texture, { grain: false, creases: false })
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
 test("the paper sits square in every style, so it doesn't drift sideways as it scrolls", () => {
   const html = renderEdition(compose(gathering()))
   const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"))

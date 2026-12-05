@@ -78,6 +78,13 @@ struct SettingsView: View {
                     }
                 }
                 .disabled(model.isBuilding)
+                Toggle("Paper grain", isOn: Binding(get: { model.grain }, set: { model.setGrain($0) }))
+                    .disabled(model.isBuilding)
+                Toggle("Creases", isOn: Binding(get: { model.creases }, set: { model.setCreases($0) }))
+                    .disabled(model.isBuilding)
+                Text("Grain lays a fine noise over the whole sheet; creases add the folds and handling marks of a paper that's been read. Both sit under the type, in every style, and leave a printed copy plain.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Picker("Font", selection: Binding(get: { model.font }, set: { model.setFont($0) })) {
                     ForEach(InkwellFont.all) { font in
                         Text(font.name).tag(font.id)

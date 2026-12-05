@@ -76,6 +76,9 @@ final class InkwellModel {
     /// What the Paper window is previewing; it equals theme and font until
     /// you pick something there, and goes back to them on Apply or Revert.
     var look = "table"
+    /// Grain and creases over the paper, from config.json's "texture".
+    var grain = false
+    var creases = false
     var draftTheme = "milestone"
     var draftFont = "inkwell"
     var draftLook = "table"
@@ -178,6 +181,9 @@ final class InkwellModel {
                 font = value
             }
             look = (config["style"] as? String).flatMap { PaperLook.all.map(\.id).contains($0) ? $0 : nil } ?? "table"
+            let texture = config["texture"] as? [String: Any] ?? [:]
+            grain = texture["grain"] as? Bool == true
+            creases = texture["creases"] as? Bool == true
         }
         if !hasDraftInFlight { draftTheme = theme; draftFont = font; draftLook = look }
         headlines = Headlines(config["headlines"] as? [String: Any] ?? [:])
@@ -585,6 +591,19 @@ final class InkwellModel {
     }
 
     // Settings sets the look at once, like the theme and font.
+    // Settings: grain and creases are saved and applied like the look.
+    func setGrain(_ on: Bool) {
+        guard on != grain, !isBuilding else { return }
+        grain = on
+        commitSettings()
+    }
+
+    func setCreases(_ on: Bool) {
+        guard on != creases, !isBuilding else { return }
+        creases = on
+        commitSettings()
+    }
+
     func setLook(_ id: String) {
         guard id != look, !isBuilding else { return }
         look = id
@@ -623,6 +642,9 @@ final class InkwellModel {
         if (saved["theme"] as? String ?? "") != theme { steps.append(["theme", theme]) }
         if (saved["font"] as? String ?? "") != font { steps.append(["font", font]) }
         if (saved["style"] as? String ?? "table") != look { steps.append(["style", look]) }
+        let texture = saved["texture"] as? [String: Any] ?? [:]
+        if (texture["grain"] as? Bool == true) != grain { steps.append(["texture", "grain", grain ? "on" : "off"]) }
+        if (texture["creases"] as? Bool == true) != creases { steps.append(["texture", "creases", creases ? "on" : "off"]) }
         save(steps)
     }
 

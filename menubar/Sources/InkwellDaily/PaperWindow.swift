@@ -77,6 +77,11 @@ final class PaperWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
           var root = document.documentElement.style;
           for (var k in s.vars) root.setProperty(k, s.vars[k]);
           if (s.look) document.documentElement.setAttribute("data-style", s.look);
+          if (s.texture) {
+            var html = document.documentElement;
+            if (s.texture.grain) html.setAttribute("data-grain", "on"); else html.removeAttribute("data-grain");
+            if (s.texture.creases) html.setAttribute("data-creases", "on"); else html.removeAttribute("data-creases");
+          }
           var link = document.querySelector('link[rel="stylesheet"]');
           if (link && s.fontUrl) link.href = s.fontUrl;
         })(\(json));
