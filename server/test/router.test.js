@@ -377,6 +377,24 @@ test("a Lemon Squeezy customer reads under their own user id", async () => {
   } finally { await s.close() }
 })
 
+test("/license tells the app the plan, and nothing about the customer", async () => {
+  const licenses = scripted({
+    "life-key": { ok: true, userId: "ink_ls_444444444444444444444444", plan: "lifetime", major: 1 },
+    "sub-key": { ok: true, userId: "ink_ls_555555555555555555555555", plan: "subscription", major: null }
+  })
+  const s = await up(fake(), { licenses })
+  try {
+    assert.deepEqual(await (await get(s.base, "/license", "life-key")).json(), { ok: true, plan: "lifetime", major: 1 })
+    assert.deepEqual(await (await get(s.base, "/license", "sub-key")).json(), { ok: true, plan: "subscription", major: null })
+    assert.equal((await post(s.base, "/license", "sub-key", {})).status, 405)
+    assert.equal((await get(s.base, "/license", "nope")).status, 401)
+  } finally { await s.close() }
+  const hand = await up(fake())
+  try {
+    assert.deepEqual(await (await get(hand.base, "/license", "key-one")).json(), { ok: true, plan: "comp", major: null }, "a hand-made key is a comp")
+  } finally { await hand.close() }
+})
+
 test("a name from Object.prototype is not a desk or a toolkit", async () => {
   const s = await up(fake())
   try {

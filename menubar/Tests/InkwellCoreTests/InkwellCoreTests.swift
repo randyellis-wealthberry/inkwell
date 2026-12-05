@@ -205,3 +205,41 @@ func hostedDeskLicenseRefusals() async {
         #expect(error.localizedDescription.contains("subscription has ended"))
     }
 }
+
+@Test("The desks service's answer puts the app in Pro mode, or says why not")
+func proStatusFromService() async {
+    let base = URL(string: "http://127.0.0.1:8787")!
+    let box = RequestBox()
+    let life = HostedDeskClient(base: base, license: "k") { request in
+        box.request = request
+        return (Data(#"{"ok":true,"plan":"lifetime","major":1}"#.utf8), 200)
+    }
+    let status = await life.license()
+    #expect(status == .active(plan: "lifetime", major: 1))
+    #expect(status.isPro)
+    #expect(status.menuTitle == "Inkwell Pro · Lifetime · version 1")
+    #expect(box.request?.url?.path == "/license")
+    #expect(box.request?.value(forHTTPHeaderField: "authorization") == "Bearer k")
+
+    let sub = HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":true,"plan":"subscription","major":null}"#.utf8), 200) }
+    #expect(await sub.license() == .active(plan: "subscription", major: nil))
+
+    let ended = HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":false,"error":"expired"}"#.utf8), 401) }
+    let expired = await ended.license()
+    #expect(expired == .expired)
+    #expect(!expired.isPro)
+    #expect(expired.menuTitle.contains("Renew"))
+
+    let wrong = HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":false,"error":"license"}"#.utf8), 401) }
+    #expect(await wrong.license() == .refused)
+
+    let busy = HostedDeskClient(base: base, license: "k") { _ in (Data(), 503) }
+    if case .unverified = await busy.license() {} else { Issue.record("a 503 is unverified, not refused") }
+
+    let dead = HostedDeskClient(base: base, license: "k") { _ in throw URLError(.cannotConnectToHost) }
+    let offline = await dead.license()
+    #expect(!offline.isPro)
+    #expect(offline.planLabel == "Key saved, not verified")
+
+    #expect(ProStatus.free.menuTitle == "Get Inkwell Pro…")
+}

@@ -31,13 +31,25 @@ struct ProSettingsView: View {
         next.data = data
         next.model = data == "claude" ? "claude" : modelName
         next.proxyUrl = proxyUrl
-        next.license = license
+        // A key pasted from an email often carries a space or a newline.
+        next.license = license.trimmingCharacters(in: .whitespacesAndNewlines)
         model.setDesk(next)
     }
 
     var body: some View {
         Form {
             Section("Inkwell Pro") {
+                LabeledContent("Status") {
+                    HStack(spacing: 8) {
+                        ProBadge(status: model.pro)
+                        Text(model.pro.planLabel)
+                            .foregroundStyle(model.pro.isPro ? .primary : .secondary)
+                        if model.pro == .checking { ProgressView().controlSize(.small) }
+                    }
+                }
+                if let detail = model.pro.detail {
+                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                }
                 Text("Five desks, read through your own connection and set beside your agent work. Read-only; nothing is posted.")
                     .font(.callout)
                     .foregroundStyle(.secondary)

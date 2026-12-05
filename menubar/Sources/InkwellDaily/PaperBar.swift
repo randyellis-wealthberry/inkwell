@@ -1,3 +1,4 @@
+import InkwellCore
 import SwiftUI
 
 /// The strip above the paper: pick a theme and font to preview them on the
@@ -34,6 +35,8 @@ struct PaperBar: View {
 
             Spacer()
 
+            ProBadge(status: model.pro)
+
             if model.isApplying {
                 ProgressView().controlSize(.small)
                 Text("Applying…").foregroundStyle(.secondary)
@@ -56,5 +59,33 @@ struct PaperBar: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(.bar)
+    }
+}
+
+/// "PRO" when the desks service has accepted the key; a short warning when
+/// the key is saved but not working; nothing on the free paper.
+struct ProBadge: View {
+    let status: ProStatus
+
+    var body: some View {
+        switch status {
+        case .active:
+            Text("PRO")
+                .font(.caption.weight(.bold))
+                .tracking(1)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .foregroundStyle(.white)
+                .background(Capsule().fill(Color.accentColor))
+                .help(status.planLabel)
+                .accessibilityLabel("Inkwell Pro, " + status.planLabel)
+        case .expired, .refused, .unverified:
+            Label(status.planLabel, systemImage: "exclamationmark.triangle")
+                .font(.caption)
+                .foregroundStyle(.orange)
+                .help(status.detail ?? "")
+        case .free, .checking:
+            EmptyView()
+        }
     }
 }

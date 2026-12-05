@@ -102,6 +102,30 @@ public struct HostedDeskClient: Sendable {
         return url
     }
 
+    /// What the desks service says this key is. Never throws: a key that
+    /// can't be checked right now is `unverified`, not `refused`.
+    public func license() async -> ProStatus {
+        do {
+            let (data, code) = try await transport(request("/license", method: "GET"))
+            if let refusal = Self.refusal(code: code, data: data) {
+                switch refusal.status {
+                case "expired": return .expired
+                case "license": return .refused
+                default: return .unverified(refusal.message)
+                }
+            }
+            guard code == 200,
+                  let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  json["ok"] as? Bool == true else {
+                return .unverified("The desks service answered with an error. Try again in a minute.")
+            }
+            let plan = json["plan"] as? String ?? "comp"
+            return .active(plan: plan, major: (json["major"] as? NSNumber)?.intValue)
+        } catch {
+            return .unverified("The desks service couldn't be reached. The key will be checked again later.")
+        }
+    }
+
     /// What the desks service says when the license itself is the problem:
     /// 401 with `error: "expired"` for a subscription that ended, any other
     /// 401 or 403 for a key it won't accept, and 503 when it couldn't check

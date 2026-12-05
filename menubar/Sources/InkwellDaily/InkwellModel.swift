@@ -81,6 +81,9 @@ final class InkwellModel {
     var draftLook = "table"
     var desk = DeskSettings()
     var hosted = HostedDeskStatus(connected: false, status: "unknown")
+    /// Pro mode, as the desks service last said. Shown in the menu, the
+    /// paper window's bar, Settings and the Pro window.
+    var pro: ProStatus = .free
     var isConnecting = false
     var hasDraft: Bool { draftTheme != theme || draftFont != font || draftLook != look }
     /// Mornings still to go, by theme id; a theme missing here is unlocked.
@@ -97,6 +100,10 @@ final class InkwellModel {
     @ObservationIgnored var onStatusChange: (() -> Void)?
     @ObservationIgnored var onDeskAction: ((DeskRequest?) -> Void)?
     @ObservationIgnored private var hasDraftInFlight = false
+    /// When, and for which key and service, Pro was last checked.
+    @ObservationIgnored private var proCheckedAt: Date?
+    @ObservationIgnored private var proCheckedFor = ""
+    @ObservationIgnored private var proTask: Task<Void, Never>?
     /// One settings save (and restyle) runs at a time; a change made while
     /// one is running is picked up by a second pass, so the last pick wins.
     @ObservationIgnored private var isCommitting = false
@@ -122,6 +129,7 @@ final class InkwellModel {
 
         refresh()
         refreshConfig()
+        refreshPro()
         refreshLaunchAtLogin()
         startRefreshing()
         registerAtLoginIfInstalled()
@@ -197,7 +205,9 @@ final class InkwellModel {
     }
 
     func setDesk(_ value: DeskSettings) {
+        let keyChanged = value.license != desk.license || value.proxyUrl != desk.proxyUrl
         desk = value
+        defer { if keyChanged { refreshPro(force: true, rebuildIfActivated: true) } }
         do {
             var sources = ConfigStore.read(InkwellPaths.configFile())["sources"] as? [String: Any] ?? [:]
             var gmail = sources["gmail"] as? [String: Any] ?? [:]
@@ -218,6 +228,39 @@ final class InkwellModel {
         guard let base = URL(string: desk.proxyUrl), !desk.license.isEmpty,
               HostedDeskClient.isAllowed(base) else { return nil }
         return HostedDeskClient(base: base, license: desk.license)
+    }
+
+    // Asks the desks service what the saved key is. At most every ten
+    // minutes, unless the key or the service changed. When a newly entered
+    // key turns Pro on, the newest edition is set again so its desks print.
+    func refreshPro(force: Bool = false, rebuildIfActivated: Bool = false) {
+        let target = desk.license + "\n" + desk.proxyUrl
+        if !force, target == proCheckedFor, let at = proCheckedAt, Date().timeIntervalSince(at) < 600 { return }
+        proCheckedFor = target
+        proCheckedAt = Date()
+        proTask?.cancel()
+        guard !desk.license.isEmpty else {
+            pro = .free
+            onStatusChange?()
+            return
+        }
+        guard let client = hostedClient() else {
+            pro = .unverified(desk.proxyUrl.isEmpty
+                ? "Set the desks service address in Inkwell Pro settings."
+                : "The desks service must use https, or http to this machine.")
+            onStatusChange?()
+            return
+        }
+        let was = pro
+        // A badge already on stays on while it is rechecked.
+        if !was.isPro { pro = .checking }
+        proTask = Task {
+            let now = await client.license()
+            guard !Task.isCancelled else { return }
+            self.pro = now
+            self.onStatusChange?()
+            if rebuildIfActivated, now.isPro, !was.isPro, self.status.latest != nil { self.resetLatest() }
+        }
     }
 
     func refreshHosted() {

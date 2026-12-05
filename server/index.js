@@ -3,7 +3,8 @@
 //   GET  /health                   no license, for a load balancer
 //   GET  /status?toolkit=gmail     { ok, connected, status }   — the Pro sheet
 //   POST /connect { toolkit }      { ok, url }                 — the Pro sheet
-//   GET  /desk/:id?to=&from=&tz=   one shaped desk             — inkwell-pro
+//   GET  /desk/:id?to=&from=&tz=   one shaped desk             — the paper's Pro desks
+//   GET  /license                  { ok, plan, major }         — the app's Pro badge
 //
 // The first two are the contract menubar/Sources/InkwellCore/HostedDeskClient.swift
 // already speaks; keep them in step with it. The third is new, for the plugin.
@@ -346,6 +347,15 @@ async function handle(req, res, deps) {
         entry.outcome = "sections-failed"
         return send(res, 200, { ok: false, error: String(e && e.message || e).slice(0, 300) })
       }
+    }
+
+    // What this key is, for the app's Pro badge: the plan and, for a lifetime
+    // key, its major version. Never the customer or the Composio user.
+    if (path === "/license") {
+      if (req.method !== "GET") return send(res, 405, { ok: false, error: "method not allowed" })
+      entry.outcome = "license"
+      const plan = ["subscription", "lifetime", "comp"].includes(who.plan) ? who.plan : "comp"
+      return send(res, 200, { ok: true, plan, major: plan === "lifetime" && Number.isInteger(who.major) ? who.major : null })
     }
 
     if (path === "/status") {

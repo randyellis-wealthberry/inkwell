@@ -67,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.refreshConfig()
         model.refreshLaunchAtLogin()
         model.refreshThemeLocks()
+        model.refreshPro()
         rebuildMenu()
     }
 
@@ -94,6 +95,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.toolTip = headline
             menu.addItem(item)
         }
+
+        // Pro mode, or the way to it. Opens the Pro window either way.
+        let pro = NSMenuItem(title: model.pro.menuTitle, action: #selector(openPro), keyEquivalent: "")
+        pro.target = self
+        pro.image = NSImage(
+            systemSymbolName: model.pro.isPro ? "checkmark.seal.fill" : (model.pro == .free ? "seal" : "exclamationmark.triangle"),
+            accessibilityDescription: model.pro.isPro ? "Pro" : nil
+        )
+        pro.toolTip = model.pro.detail
+        menu.addItem(pro)
 
         menu.addItem(.separator())
 
@@ -281,6 +292,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func chooseCLI() {
         model.chooseCLI()
         rebuildMenu()
+    }
+
+    @objc private func openPro() {
+        showProSettings(nil)
     }
 
     @objc private func openSettings() {
