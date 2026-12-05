@@ -18,7 +18,9 @@ struct ProSettingsView: View {
     init(model: InkwellModel, request: DeskRequest?) {
         self.model = model
         self.request = request
-        _data = State(initialValue: model.desk.data)
+        // The Claude-connector source was never wired up; a saved choice of it
+        // reads as the hosted desk, the only source that works.
+        _data = State(initialValue: model.desk.data == "claude" ? "composio" : model.desk.data)
         _modelName = State(initialValue: model.desk.model)
         _proxyUrl = State(initialValue: model.desk.proxyUrl)
         _license = State(initialValue: model.desk.license)
@@ -50,7 +52,6 @@ struct ProSettingsView: View {
             Section("Data") {
                 Picker("Desk data", selection: $data) {
                     Text("Inkwell hosted · included").tag("composio")
-                    Text("Your Claude connector").tag("claude")
                 }
                 if data == "composio" {
                     TextField("Hosted proxy", text: $proxyUrl)

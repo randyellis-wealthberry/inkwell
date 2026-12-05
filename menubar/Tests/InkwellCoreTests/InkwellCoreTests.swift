@@ -177,3 +177,31 @@ func hostedDeskMissing() async {
     #expect(result.label == "Proxy unreachable")
     #expect(result.connected == false)
 }
+
+@Test("The hosted desk tells an ended subscription, a refused key and an unavailable check apart")
+func hostedDeskLicenseRefusals() async {
+    let base = URL(string: "http://127.0.0.1:8787")!
+
+    let expired = HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":false,"error":"expired"}"#.utf8), 401) }
+    let ended = await expired.status()
+    #expect(ended.status == "expired")
+    #expect(ended.label == "Subscription ended")
+    #expect(ended.error?.contains("Renew") == true)
+
+    let refused = HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":false,"error":"license"}"#.utf8), 401) }
+    #expect(await refused.status().label == "Key not accepted")
+
+    let garbled = HostedDeskClient(base: base, license: "k") { _ in (Data("nope".utf8), 401) }
+    #expect(await garbled.status().status == "license")
+
+    let down = HostedDeskClient(base: base, license: "k") { _ in (Data(), 503) }
+    let checking = await down.status()
+    #expect(checking.label == "License check unavailable")
+
+    do {
+        _ = try await expired.connect()
+        Issue.record("connect should refuse an ended subscription")
+    } catch {
+        #expect(error.localizedDescription.contains("subscription has ended"))
+    }
+}

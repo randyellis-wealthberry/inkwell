@@ -457,6 +457,16 @@ test("a free paper prints the Pro preview and its inactive CTA", () => {
   assert.ok(html.includes("Coming soon"))
 })
 
+test("an ended subscription or a refused key brings the Pro notice back, saying which", () => {
+  const expired = renderEdition(compose(gathering({ proInstalled: true, proLicense: "expired" })))
+  assert.ok(expired.includes('class="pro-preview"'))
+  assert.ok(expired.includes("Your Pro subscription has ended"))
+  assert.ok(expired.includes("Your connected accounts are kept."))
+  const refused = renderEdition(compose(gathering({ proInstalled: true, proLicense: "refused" })))
+  assert.ok(refused.includes("Your Pro key wasn&#39;t accepted") || refused.includes("Your Pro key wasn't accepted"))
+  assert.ok(refused.includes("Pro settings"))
+})
+
 test("an installed Inkwell Pro takes the preview's place", () => {
   const html = renderEdition(compose(gathering({ proInstalled: true })))
   assert.ok(!html.includes('class="pro-preview"'))

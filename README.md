@@ -269,21 +269,23 @@ This works as in the Omarchy version. A short background Claude Code session (`c
 
 The free paper covers your agent logs, git and the weather. **Inkwell Pro** adds desks for the rest of your day: your mail first, then Slack, Notion, Google Calendar and Basecamp. Each one reads your own accounts through [Composio](https://composio.dev), and only through read-only tools: the session it runs in can fetch, list and search, and nothing else.
 
+Pro is built into the paper; there is nothing extra to install. Add your license key in the menu bar app's **Inkwell Pro** settings, or from a terminal:
+
 ```bash
-npm install -g <the Inkwell Pro package you're sent>
-inkwell-pro activate <your license key> --url <your desks service>
-inkwell-daily sources      # gmail  Gmail  (inkwell-pro)
+inkwell-daily pro activate <your license key> --url <your desks service>
+inkwell-daily pro status     # License: set (…1a2b)  Service: …  Desks: on
+inkwell-daily sources        # gmail  Gmail  (inkwell-pro)
 ```
 
-The Composio project key never travels in the package — a published package is readable, so a key inside it would be everyone's key. It is held by a small desks service; the plugin keeps only your license key and that service's URL, and the service gives every license its own Composio identity. `server/README.md` in this repo is that service; `pro/README.md` is the plugin.
+The key is saved to `pro.json` beside the editions, mode `0600`, and is never printed. The Composio project key never travels with the paper. It is held by a small desks service (`server/README.md` in this repo), which checks each license and gives every customer their own Composio identity. A key bought through the store keeps the same connected accounts across upgrades.
 
 Turn a desk off in `config.json` with `"sources": { "gmail": { "enabled": false } }`.
 
-Until Pro is installed, the free paper prints one “The Pro desks” preview after the front: five honest teasers for Gmail, Slack, Notion, Google Calendar and Basecamp, with an inactive **Open the desks with Pro** button and a **Coming soon** status. The button carries the `data-paywall="inkwell-daily-pro"` marker for the key desk that will follow.
+Without a license, the free paper prints one “The Pro desks” preview after the front: five honest teasers for Gmail, Slack, Notion, Google Calendar and Basecamp, with an inactive **Open the desks with Pro** button and a **Coming soon** status. The button carries the `data-paywall="inkwell-daily-pro"` marker for the key desk that will follow. If the desks service turns a key away, the preview comes back and says why: a subscription that ended, or a key that wasn't accepted. A separately installed `inkwell-pro` package from before is skipped.
 
 ### Writing your own source
 
-Inkwell Pro uses the same plugin interface anyone can. List a package name or an absolute path in `config.json`'s `"plugins"`, and export:
+Plugins use the interface Inkwell Pro's desks are built on. List a package name or an absolute path in `config.json`'s `"plugins"`, and export:
 
 ```js
 module.exports = {

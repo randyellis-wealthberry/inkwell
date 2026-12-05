@@ -21,6 +21,7 @@ const { LINK_MAX, CACHE_JSON_MAX } = require("../lib/fetch.js")
 const { privately } = require("../lib/private.js")
 const S = require("../lib/sources.js")
 const Integrations = require("../lib/integrations.js")
+const Pro = require("../lib/pro")
 const Sections = require("../lib/sections.js")
 const Wires = require("../lib/wires.js")
 const PR = require("../lib/prices.js")
@@ -52,7 +53,7 @@ function flags(argv) {
   const out = { _: [] }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
-    if (a === "--date" || a === "--out" || a === "--prose-file" || a === "--hour" || a === "--days" || a === "--theme" || a === "--font" || a === "--look") out[a.slice(2)] = argv[++i] || ""
+    if (a === "--date" || a === "--out" || a === "--prose-file" || a === "--hour" || a === "--days" || a === "--theme" || a === "--font" || a === "--look" || a === "--url") out[a.slice(2)] = argv[++i] || ""
     else if (a.startsWith("--")) out[a.slice(2)] = true
     else out._.push(a)
   }
@@ -219,9 +220,12 @@ async function build(opt, cfg) {
   g.wireState = Wires.mark(DATA, ((g.integrations && g.integrations.integrations) || []).filter(i => i.connected).map(i => i.slug))
   g.sections = await Sections.library(cfg, { date: key, tz: zone() }, !opt.offline)
   const log = m => process.stderr.write("inkwell-daily: " + m + "\n")
-  const sources = S.loadPlugins(cfg, DATA, log)
+  // The Pro desks run when a license is set; plugins from config.json after.
+  const sources = Pro.desks(cfg, DATA).concat(S.loadPlugins(cfg, DATA, log))
   g.proInstalled = S.hasPro(sources) || !!(cfg.developer && cfg.developer.pro)
-  g.extras = await S.collectAll(sources, { key: key, from: Model.shiftDateKey(key, -6), to: key, net: !opt.offline, dataDir: DATA }, cfg)
+  g.extras = await S.collectAll(sources, { key: key, from: Model.shiftDateKey(key, -6), to: key, net: !opt.offline, dataDir: DATA, cfg: cfg }, cfg)
+  // "expired" or "refused" when the desks service turned the key away.
+  g.proLicense = ((g.extras.desks || []).find(d => d.license) || {}).license || ""
   g.index = index
   g.previous = readJson(path.join(edDir, Model.shiftDateKey(editionKey, -1) + ".json"))
 
@@ -650,6 +654,34 @@ function redact(value) {
   return out
 }
 
+// `pro activate <key> [--url U]` saves the license (and optionally the desks
+// service) to pro.json, 0600. `pro status` says what is set, never the key.
+function proCommand(opt, cfg) {
+  const sub = opt._[0]
+  if (sub === "activate") {
+    const key = String(opt._[1] || "").trim()
+    if (!key) { process.stderr.write("inkwell-daily: pro activate <your license key> [--url <desks service>]\n"); process.exit(2) }
+    const url = typeof opt.url === "string" ? opt.url.trim() : undefined
+    if (url !== undefined && !require("../lib/pro/client").secure(url)) {
+      process.stderr.write("inkwell-daily: the desks service must use https (http only for this machine).\n"); process.exit(2)
+    }
+    const file = Pro.write({ license: key, url }, DATA)
+    const now = Pro.settings(DATA, cfg)
+    process.stdout.write("Saved to " + file + ".\n" + (now.licensed
+      ? "The five Pro desks open with the next edition.\n"
+      : "No desks service is set yet; add one with --url.\n"))
+    return
+  }
+  if (sub === "status" || !sub) {
+    const s = Pro.settings(DATA, cfg)
+    if (!s.license) { process.stdout.write("Inkwell Pro is not activated. Run `inkwell-daily pro activate <your license key>`.\n"); process.exit(1) }
+    process.stdout.write("License: set (…" + s.license.slice(-4) + ")\nService: " + (s.url || "not set") + "\nDesks:   " + (s.licensed ? "on" : "off") + "\n")
+    return
+  }
+  process.stderr.write("inkwell-daily: pro activate <key> [--url U] | pro status\n")
+  process.exit(2)
+}
+
 async function main() {
   const argv = process.argv.slice(2)
   const cmd = argv[0] && !argv[0].startsWith("-") ? argv.shift() : "help"
@@ -659,8 +691,8 @@ async function main() {
     case "build": await build(opt, cfg); break
     case "morning": await morning(cfg); break
     case "sources": {
-      const found = S.loadPlugins(cfg, DATA, m => process.stderr.write(m + "\n"))
-      process.stdout.write(found.length ? found.map(s => s.id + "\t" + s.name + "\t(" + s.plugin + ")").join("\n") + "\n" : "No plugin sources installed. The free paper reports agent logs, git and the weather.\n")
+      const found = Pro.desks(cfg, DATA).concat(S.loadPlugins(cfg, DATA, m => process.stderr.write(m + "\n")))
+      process.stdout.write(found.length ? found.map(s => s.id + "\t" + s.name + "\t(" + s.plugin + ")").join("\n") + "\n" : "No desks or plugin sources. The free paper reports agent logs, git and the weather; `inkwell-daily pro activate <key>` adds the five Pro desks.\n")
       break
     }
     case "open": {
@@ -693,6 +725,7 @@ async function main() {
     case "web": { const s = readJson(path.join(DATA, "web", "state.json")) || {}; const u = Model.artifactUrl(s.url); if (u) process.stdout.write(u + "\n"); break }
     case "install": install(opt, cfg); break
     case "uninstall": uninstall(); break
+    case "pro": proCommand(opt, cfg); break
     case "config": process.stdout.write(P.configFile() + "\n" + JSON.stringify(redact(cfg), null, 2) + "\n"); break
     default: usage()
   }

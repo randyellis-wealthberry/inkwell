@@ -18,6 +18,9 @@ public struct HostedDeskStatus: Equatable, Sendable {
         case "missing": return "Not connected"
         case "INITIATED", "PENDING", "pending": return "Waiting for Gmail…"
         case "error": return "Proxy unreachable"
+        case "expired": return "Subscription ended"
+        case "license": return "Key not accepted"
+        case "unavailable": return "License check unavailable"
         default: return status.isEmpty ? "Not connected" : status
         }
     }
@@ -70,6 +73,9 @@ public struct HostedDeskClient: Sendable {
     public func status() async -> HostedDeskStatus {
         do {
             let (data, code) = try await transport(request("/status", method: "GET"))
+            if let refusal = Self.refusal(code: code, data: data) {
+                return HostedDeskStatus(connected: false, status: refusal.status, error: refusal.message)
+            }
             guard code == 200 else {
                 return HostedDeskStatus(connected: false, status: "error", error: "The hosted desk answered with an error.")
             }
@@ -85,6 +91,7 @@ public struct HostedDeskClient: Sendable {
     public func connect(toolkit: String = "gmail") async throws -> URL {
         let body = try JSONSerialization.data(withJSONObject: ["toolkit": toolkit])
         let (data, code) = try await transport(request("/connect", method: "POST", body: body))
+        if let refusal = Self.refusal(code: code, data: data) { throw HostedDeskError.message(refusal.message) }
         guard code == 200 else { throw HostedDeskError.message("The hosted desk couldn't start the connection.") }
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         guard let text = json["url"] as? String,
@@ -93,6 +100,25 @@ public struct HostedDeskClient: Sendable {
             throw HostedDeskError.message("The hosted desk didn't return a usable Connect Link.")
         }
         return url
+    }
+
+    /// What the desks service says when the license itself is the problem:
+    /// 401 with `error: "expired"` for a subscription that ended, any other
+    /// 401 or 403 for a key it won't accept, and 503 when it couldn't check
+    /// the key with the store just now.
+    static func refusal(code: Int, data: Data) -> (status: String, message: String)? {
+        switch code {
+        case 401, 403:
+            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+            if (json["error"] as? String) == "expired" {
+                return ("expired", "Your Inkwell Pro subscription has ended. Renew it to reopen the desks; your connected accounts are kept.")
+            }
+            return ("license", "This license key wasn't accepted. Check it, or paste the key from your receipt email.")
+        case 503:
+            return ("unavailable", "The license couldn't be checked just now. Try again in a minute.")
+        default:
+            return nil
+        }
     }
 
     private func request(_ path: String, method: String, body: Data? = nil) -> URLRequest {

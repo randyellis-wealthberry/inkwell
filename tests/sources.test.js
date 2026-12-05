@@ -75,6 +75,40 @@ test("an installed Inkwell Pro is recognized among the sources", () => {
   assert.equal(S.hasPro([]), false)
 })
 
+test("a separately installed inkwell-pro is skipped, since Pro is built in", () => {
+  const said = []
+  const found = S.loadPlugins({ plugins: [S.PRO_PLUGIN] }, "/nonexistent/inkwell", m => said.push(m))
+  assert.deepEqual(found, [])
+  assert.match(said[0], /part of inkwell-daily now/)
+})
+
+test("inkwell-pro named by its path is skipped too", () => {
+  const fs = require("node:fs")
+  const path = require("node:path")
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "inkwell-oldpro-"))
+  try {
+    fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "inkwell-pro", main: "index.js" }))
+    fs.writeFileSync(path.join(dir, "index.js"), "module.exports = { sources: [{ id: 'gmail', collect: async () => ({}) }] }")
+    const said = []
+    assert.deepEqual(S.loadPlugins({ plugins: [dir] }, dir, m => said.push(m)), [])
+    assert.match(said[0], /skipped/)
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("a desk the license closed leads to the Pro settings, not a connect page", async () => {
+  const src = (license) => ({ id: "gmail", name: "Gmail", desk: "mail", plugin: S.PRO_PLUGIN, collect: async () => ({ state: "closed", note: "x", license }) })
+  const expired = await S.collectAll([src("expired")], {}, {})
+  assert.deepEqual(expired.desks[0].action, { label: "Renew Inkwell Pro", href: "inkwell-daily://desks" })
+  assert.equal(expired.desks[0].license, "expired")
+  const refused = await S.collectAll([src("refused")], {}, {})
+  assert.deepEqual(refused.desks[0].action, { label: "Check your Pro key", href: "inkwell-daily://desks" })
+  const none = await S.collectAll([src(undefined)], {}, {})
+  assert.equal(none.desks[0].action.label, "Connect Gmail")
+  assert.equal(none.desks[0].license, "")
+  const junk = await S.collectAll([src("javascript:alert(1)")], {}, {})
+  assert.equal(junk.desks[0].license, "", "only the two known words get through")
+})
+
 test("plugins named in config load from an absolute path", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "inkwell-plugin-"))
   const file = path.join(dir, "p.js")

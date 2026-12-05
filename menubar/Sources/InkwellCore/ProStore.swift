@@ -6,8 +6,8 @@ import Foundation
 /// config` prints config.json, and that output ends up in bug reports and CI
 /// logs. A license is a working credential for someone's mail.
 ///
-/// `inkwell-pro activate` writes the same file, so this merges rather than
-/// replacing: the CLI owns `url`, the app owns `license`.
+/// `inkwell-daily pro activate` writes the same file, so this merges rather than
+/// replacing: the CLI may set `url`; both may set `license`.
 public enum ProStore {
     public static func read(_ url: URL) -> [String: Any] {
         guard let data = try? Data(contentsOf: url),
