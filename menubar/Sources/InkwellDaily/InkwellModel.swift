@@ -83,6 +83,11 @@ final class InkwellModel {
     /// Each Pro desk's connection, by desk id, as the service last said.
     var deskStatus: [String: HostedDeskStatus] = [:]
     var connectingDesk: String?
+    /// The Buy buttons, from the desks service.
+    var plans: [CheckoutPlan] = []
+    /// Set while the app waits for a checkout it opened to finish.
+    var waitingForPurchase = false
+    var purchaseError: String?
     /// Pro mode, as the desks service last said. Shown in the menu, the
     /// paper window's bar, Settings and the Pro window.
     var pro: ProStatus = .free
@@ -105,6 +110,7 @@ final class InkwellModel {
     @ObservationIgnored private var proCheckedAt: Date?
     @ObservationIgnored private var proCheckedFor = ""
     @ObservationIgnored private var proTask: Task<Void, Never>?
+    @ObservationIgnored private var purchaseTask: Task<Void, Never>?
     /// One settings save (and restyle) runs at a time; a change made while
     /// one is running is picked up by a second pass, so the last pick wins.
     @ObservationIgnored private var isCommitting = false
@@ -131,6 +137,7 @@ final class InkwellModel {
         refresh()
         refreshConfig()
         refreshPro()
+        resumePurchase()
         refreshLaunchAtLogin()
         startRefreshing()
         registerAtLoginIfInstalled()
@@ -284,6 +291,86 @@ final class InkwellModel {
         next.data = "composio"
         next.model = "inkwell"
         setDesk(next)
+    }
+
+    // MARK: Buying
+
+    private func checkoutClient() -> CheckoutClient? {
+        guard let base = URL(string: desk.proxyUrl), HostedDeskClient.isAllowed(base) else { return nil }
+        return CheckoutClient(base: base)
+    }
+
+    func loadPlans() {
+        guard let client = checkoutClient() else { plans = []; return }
+        Task {
+            self.plans = (try? await client.plans()) ?? []
+        }
+    }
+
+    /// Opens the plan's checkout with a fresh one-time claim, then waits for
+    /// the key to come back. The claim is kept in pro.json, so a purchase
+    /// finished after a restart still arrives.
+    func buy(_ plan: CheckoutPlan) {
+        guard let claim = CheckoutClient.makeClaim(),
+              let url = CheckoutClient.checkoutURL(plan, claim: claim) else {
+            purchaseError = "The checkout couldn't be opened."
+            return
+        }
+        do {
+            try ProStore.setPendingClaim(claim, file: InkwellPaths.proFile())
+        } catch {
+            purchaseError = "The purchase couldn't be prepared: \(error.localizedDescription)"
+            return
+        }
+        purchaseError = nil
+        NSWorkspace.shared.open(url)
+        waitForPurchase(claim, until: Date().addingTimeInterval(30 * 60))
+    }
+
+    /// Stops waiting. The key still arrives by email.
+    func stopWaitingForPurchase() {
+        purchaseTask?.cancel()
+        purchaseTask = nil
+        waitingForPurchase = false
+        try? ProStore.setPendingClaim(nil, file: InkwellPaths.proFile())
+    }
+
+    // A checkout opened before the app quit: keep waiting for a while. The
+    // service keeps an uncollected key for a day.
+    private func resumePurchase() {
+        guard let pending = ProStore.pendingClaim(InkwellPaths.proFile()) else { return }
+        guard Date().timeIntervalSince(pending.at) < 24 * 60 * 60 else {
+            try? ProStore.setPendingClaim(nil, file: InkwellPaths.proFile())
+            return
+        }
+        waitForPurchase(pending.claim, until: Date().addingTimeInterval(30 * 60))
+    }
+
+    private func waitForPurchase(_ claim: String, until deadline: Date) {
+        purchaseTask?.cancel()
+        waitingForPurchase = true
+        purchaseTask = Task {
+            while !Task.isCancelled, Date() < deadline {
+                if let client = self.checkoutClient() {
+                    switch await client.claim(claim) {
+                    case .key(let key):
+                        guard !Task.isCancelled else { return }
+                        try? ProStore.setPendingClaim(nil, file: InkwellPaths.proFile())
+                        self.waitingForPurchase = false
+                        self.purchaseTask = nil
+                        self.activate(key)
+                        return
+                    case .pending, .failed:
+                        break
+                    }
+                }
+                try? await Task.sleep(for: .seconds(3))
+            }
+            guard !Task.isCancelled else { return }
+            // Gave up for now; the claim stays, so the next launch tries again.
+            self.waitingForPurchase = false
+            self.purchaseTask = nil
+        }
     }
 
     func removeLicense() {

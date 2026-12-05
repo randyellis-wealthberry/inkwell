@@ -258,3 +258,67 @@ func deskStatusPerToolkit() async {
     #expect(status.label(for: "Google Calendar") == "Waiting for Google Calendar…")
     #expect(ProDesk.all.map(\.id) == ["gmail", "slack", "notion", "calendar", "basecamp"])
 }
+
+@Test("A checkout carries a fresh one-time claim, and the bought key is collected once")
+func checkoutAndClaim() async throws {
+    let one = try #require(CheckoutClient.makeClaim())
+    let two = try #require(CheckoutClient.makeClaim())
+    #expect(one.count == 43)
+    #expect(one != two)
+    #expect(one.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil)
+
+    let plan = CheckoutPlan(id: "yearly", url: URL(string: "https://inkwell.lemonsqueezy.com/checkout/buy/abc")!)
+    let url = try #require(CheckoutClient.checkoutURL(plan, claim: one, email: "reader@example.com"))
+    let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    #expect(items.first { $0.name == "checkout[custom][claim]" }?.value == one)
+    #expect(items.first { $0.name == "checkout[email]" }?.value == "reader@example.com")
+    #expect(url.host == "inkwell.lemonsqueezy.com")
+
+    let base = URL(string: "http://127.0.0.1:8787")!
+    let box = RequestBox()
+    let ready = CheckoutClient(base: base) { request in
+        box.request = request
+        return (Data(#"{"ok":true,"key":"bought-key"}"#.utf8), 200)
+    }
+    #expect(await ready.claim(one) == .key("bought-key"))
+    #expect(box.request?.url?.path == "/claim")
+    #expect(box.request?.value(forHTTPHeaderField: "x-inkwell-claim") == one)
+    #expect(box.request?.url?.query == nil, "the claim never goes in the URL")
+    #expect(box.request?.value(forHTTPHeaderField: "authorization") == nil, "no license is sent")
+
+    let waiting = CheckoutClient(base: base) { _ in (Data(#"{"ok":false,"pending":true}"#.utf8), 404) }
+    #expect(await waiting.claim(one) == .pending)
+
+    let broken = CheckoutClient(base: base) { _ in (Data(), 500) }
+    if case .failed = await broken.claim(one) {} else { Issue.record("a 500 is a failure, not a key") }
+}
+
+@Test("Only https checkout links from the service become Buy buttons")
+func checkoutPlans() async throws {
+    let base = URL(string: "http://127.0.0.1:8787")!
+    let client = CheckoutClient(base: base) { _ in
+        (Data(#"{"ok":true,"plans":[{"id":"monthly","url":"https://s.lemonsqueezy.com/checkout/buy/a"},{"id":"yearly","url":"http://s.lemonsqueezy.com/checkout/buy/b"},{"id":"other","url":"https://x"},{"id":"lifetime","url":"https://s.lemonsqueezy.com/checkout/buy/c"}]}"#.utf8), 200)
+    }
+    let plans = try await client.plans()
+    #expect(plans.map(\.id) == ["monthly", "lifetime"])
+    #expect(plans.map(\.title) == ["Monthly", "Lifetime"])
+}
+
+@Test("A pending checkout claim is kept beside the license, and cleared")
+func pendingClaimStore() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("inkwell-claim-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appendingPathComponent("pro.json")
+    try ProStore.setLicense("k", at: file)
+    let when = Date(timeIntervalSince1970: 1_800_000_000)
+    try ProStore.setPendingClaim("c".padding(toLength: 43, withPad: "c", startingAt: 0), at: when, file: file)
+    let pending = try #require(ProStore.pendingClaim(file))
+    #expect(pending.claim.count == 43)
+    #expect(pending.at == when)
+    #expect(ProStore.license(file) == "k", "the license is kept")
+    let mode = (try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? NSNumber)?.intValue
+    #expect(mode == 0o600)
+    try ProStore.setPendingClaim(nil, file: file)
+    #expect(ProStore.pendingClaim(file) == nil)
+    #expect(ProStore.license(file) == "k")
+}

@@ -50,6 +50,7 @@ struct ProSettingsView: View {
         .onAppear {
             model.refreshPro()
             model.refreshDesks()
+            model.loadPlans()
         }
         .onChange(of: model.pro) { _, now in
             // A key the service accepted: the form goes back to the desks.
@@ -92,6 +93,23 @@ struct ProSettingsView: View {
             LabeledContent("The front-page photo") {
                 Text("A new picture every morning.").foregroundStyle(.secondary)
             }
+            buyRow
+        }
+    }
+
+    @ViewBuilder
+    private var buyRow: some View {
+        if model.waitingForPurchase {
+            HStack {
+                ProgressView().controlSize(.small)
+                Text("Waiting for your purchase to finish…")
+                Spacer()
+                Button("Stop Waiting") { model.stopWaitingForPurchase() }
+            }
+            Text("Finish the checkout in your browser. Pro turns on here by itself; the key is also in your receipt email.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else if model.plans.isEmpty {
             HStack {
                 Button(model.pro == .expired ? "Renew Inkwell Pro" : "Buy Inkwell Pro") {}
                     .disabled(true)
@@ -99,6 +117,21 @@ struct ProSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+        } else {
+            HStack {
+                Text(model.pro == .expired ? "Renew:" : "Buy Pro:")
+                ForEach(model.plans) { plan in
+                    Button(plan.title) { model.buy(plan) }
+                        .buttonStyle(.borderedProminent)
+                }
+                Spacer()
+            }
+            Text("Checkout opens in your browser. When it's done, Pro turns on here by itself.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        if let error = model.purchaseError {
+            Text(error).font(.caption).foregroundStyle(.red)
         }
     }
 
