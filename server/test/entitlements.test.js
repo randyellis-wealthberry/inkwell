@@ -82,7 +82,7 @@ test("a subscription key opens every version; the request is a form POST to the 
   assert.ok(allowsMajor(who, 1) && allowsMajor(who, 2) && allowsMajor(who, 9))
 })
 
-test("a lifetime key opens its own major version and no other", async () => {
+test("a lifetime key opens its own major version and older ones, never a newer one", async () => {
   const one = await make(lemon(answer({ variant: 201 }))).check(KEY)
   assert.equal(one.plan, "lifetime")
   assert.equal(one.major, 1)
@@ -90,7 +90,8 @@ test("a lifetime key opens its own major version and no other", async () => {
   assert.ok(!allowsMajor(one, 2))
   const two = await make(lemon(answer({ variant: 202 }))).check(KEY)
   assert.equal(two.major, 2)
-  assert.ok(allowsMajor(two, 2) && !allowsMajor(two, 1))
+  assert.ok(allowsMajor(two, 2) && !allowsMajor(two, 3))
+  assert.ok(allowsMajor(two, 1), "a newer key still opens an older Inkwell")
 })
 
 test("the Composio user follows the customer, so an upgrade keeps the reader's accounts", async () => {

@@ -145,7 +145,7 @@ Each license gets `INKWELL_RATE_LIMIT` calls an hour (default 60) and `INKWELL_M
 | --- | --- |
 | `LEMONSQUEEZY_STORE_ID` | Only keys from this store are accepted. A key from any other store validates at Lemon Squeezy too, so this check matters. |
 | `LEMONSQUEEZY_SUBSCRIPTION_VARIANTS` | Comma-separated variant ids. Every version of Inkwell while the subscription is paid; Lemon Squeezy expires the key when the subscription ends. |
-| `LEMONSQUEEZY_LIFETIME_VARIANTS` | `major:variant` pairs, such as `1:201,2:202`. A lifetime key opens the desks on its own major version only. |
+| `LEMONSQUEEZY_LIFETIME_VARIANTS` | `major:variant` pairs, such as `1:201,2:202`. A lifetime key opens the desks on its own major version and earlier ones, never a later one. |
 
 If any of the three is missing, purchased keys are refused and only hand-made keys work.
 
@@ -156,6 +156,12 @@ Answers are cached by key hash: a good answer for 10 minutes, a refusal for 1. W
 A license is looked up by hash in a set, so a request costs the same whether you have ten customers or ten thousand. Failed attempts are capped separately: `INKWELL_AUTH_FAILURES` (default 20) per address per ten minutes, after which every request from that address is a `429` with `Retry-After` — including one with a good key, so a shared address cannot be used to grind. Brute force against a 256-bit key is impractical either way; the cap is there so the attempts cost nothing.
 
 Behind a proxy, set `INKWELL_TRUST_PROXY=1`. The cap then keys on the last `X-Forwarded-For` hop — the address your proxy itself saw — not the first, which a client can invent.
+
+### Major versions
+
+Every request from Inkwell carries `X-Inkwell-Version` (no header means 1.x, which is every release before it existed). A subscription or a comp key opens every version. A lifetime key opens its own major version and earlier ones; on a newer Inkwell every route but `/license` answers `403 { "error": "upgrade", "licensed": 1, "needed": 2 }`, which the app and the paper show as "upgrade to keep your integrations". That is a real key, so it never counts against the address. `/license` still answers, with `allowed: false`, `needed`, and `discount` (the code in `LEMONSQUEEZY_UPGRADE_DISCOUNT`) so only an older lifetime key's holder is offered the upgrade price.
+
+The version is the client's own claim. A modified app could report an older one, and nothing on this side can tell. The gate keeps honest copies on the plan that was bought; when a major release changes the API, giving it its own routes makes lying about the version stop working.
 
 ### Buying and delivery
 

@@ -41,6 +41,7 @@ async function up(composio, opts) {
     signing: opts.signing || "test-signing-secret",
     env: opts.env || {},
     webhookSecret: opts.webhookSecret,
+    upgradeDiscount: opts.upgradeDiscount,
     plans: opts.plans,
     claims: opts.claims
   })
@@ -390,14 +391,14 @@ test("/license tells the app the plan, and nothing about the customer", async ()
   })
   const s = await up(fake(), { licenses })
   try {
-    assert.deepEqual(await (await get(s.base, "/license", "life-key")).json(), { ok: true, plan: "lifetime", major: 1, email: "owner@example.com" })
-    assert.deepEqual(await (await get(s.base, "/license", "sub-key")).json(), { ok: true, plan: "subscription", major: null, email: "" })
+    assert.deepEqual(await (await get(s.base, "/license", "life-key")).json(), { ok: true, plan: "lifetime", major: 1, email: "owner@example.com", allowed: true })
+    assert.deepEqual(await (await get(s.base, "/license", "sub-key")).json(), { ok: true, plan: "subscription", major: null, email: "", allowed: true })
     assert.equal((await post(s.base, "/license", "sub-key", {})).status, 405)
     assert.equal((await get(s.base, "/license", "nope")).status, 401)
   } finally { await s.close() }
   const hand = await up(fake())
   try {
-    assert.deepEqual(await (await get(hand.base, "/license", "key-one")).json(), { ok: true, plan: "comp", major: null, email: "" }, "a hand-made key is a comp")
+    assert.deepEqual(await (await get(hand.base, "/license", "key-one")).json(), { ok: true, plan: "comp", major: null, email: "", allowed: true }, "a hand-made key is a comp")
   } finally { await hand.close() }
 })
 
@@ -494,6 +495,59 @@ test("/plans says delivery is on only with both the webhook secret and the store
   try { assert.equal((await (await fetch(noStore.base + "/plans")).json()).delivery, false) } finally { await noStore.close() }
   const noSecret = await up(fake(), { webhookSecret: "", env: { LEMONSQUEEZY_STORE_ID: "4242" } })
   try { assert.equal((await (await fetch(noSecret.base + "/plans")).json()).delivery, false) } finally { await noSecret.close() }
+})
+
+const versioned = (base, path, license, version) => fetch(base + path, {
+  headers: Object.assign({ authorization: "Bearer " + license }, version ? { "x-inkwell-version": version } : {})
+})
+
+test("a lifetime key opens the desks on its own major version, and says upgrade on a newer one", async () => {
+  const authGuard = createAuthGuard({ limit: 1, windowMs: 600000, now: () => 0 })
+  const licenses = scripted({
+    "life-1": { ok: true, userId: "ink_ls_666666666666666666666666", plan: "lifetime", major: 1, email: "o@example.com" },
+    "sub": { ok: true, userId: "ink_ls_777777777777777777777777", plan: "subscription", major: null }
+  })
+  const s = await up(fake(), { licenses, authGuard, upgradeDiscount: "PRO2HALF" })
+  try {
+    assert.equal((await versioned(s.base, "/desk/gmail", "life-1", "1.9.3")).status, 200)
+    assert.equal((await versioned(s.base, "/desk/gmail", "life-1", "")).status, 200, "no header is a 1.x app")
+    for (const path of ["/desk/gmail", "/integrations", "/sections", "/status"]) {
+      const r = await versioned(s.base, path, "life-1", "2.0.0")
+      assert.equal(r.status, 403, path)
+      assert.deepEqual(await r.json(), { ok: false, error: "upgrade", licensed: 1, needed: 2 })
+    }
+    assert.equal((await versioned(s.base, "/desk/gmail", "sub", "2.0.0")).status, 200, "a subscription opens every version")
+    assert.equal((await versioned(s.base, "/desk/gmail", "sub", "7.1.0")).status, 200)
+    assert.equal((await versioned(s.base, "/desk/gmail", "sub", "")).status, 200, "an upgrade is never a strike against the address")
+  } finally { await s.close() }
+})
+
+test("/license tells an older lifetime key it needs an upgrade, with the discount only then", async () => {
+  const licenses = scripted({
+    "life-1": { ok: true, userId: "ink_ls_666666666666666666666666", plan: "lifetime", major: 1, email: "o@example.com" },
+    "life-2": { ok: true, userId: "ink_ls_666666666666666666666666", plan: "lifetime", major: 2, email: "o@example.com" }
+  })
+  const s = await up(fake(), { licenses, upgradeDiscount: "PRO2HALF" })
+  try {
+    assert.deepEqual(await (await versioned(s.base, "/license", "life-1", "2.0.1")).json(),
+      { ok: true, plan: "lifetime", major: 1, email: "o@example.com", allowed: false, needed: 2, discount: "PRO2HALF" })
+    const current = await (await versioned(s.base, "/license", "life-2", "2.0.1")).json()
+    assert.equal(current.allowed, true)
+    assert.equal(current.discount, undefined, "no discount for a current key")
+    const old = await (await versioned(s.base, "/license", "life-2", "1.4.0")).json()
+    assert.equal(old.allowed, true, "a Pro 2 key still opens an Inkwell 1.x")
+    assert.equal(old.discount, undefined)
+  } finally { await s.close() }
+})
+
+test("a junk version header is read as 1.x", async () => {
+  const licenses = scripted({ "life-1": { ok: true, userId: "ink_ls_666666666666666666666666", plan: "lifetime", major: 1 } })
+  const s = await up(fake(), { licenses })
+  try {
+    for (const v of ["banana", "0.9.0", "-2.0", "99999999.0"]) {
+      assert.equal((await versioned(s.base, "/status", "life-1", v)).status, 200, v)
+    }
+  } finally { await s.close() }
 })
 
 test("a name from Object.prototype is not a desk or a toolkit", async () => {

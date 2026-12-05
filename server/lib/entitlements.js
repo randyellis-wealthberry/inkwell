@@ -10,7 +10,8 @@
 //   API and judged by its variant:
 //     LEMONSQUEEZY_SUBSCRIPTION_VARIANTS   "101,102"      every version, while
 //                                                          the subscription lasts
-//     LEMONSQUEEZY_LIFETIME_VARIANTS       "1:201,2:202"  one major version each
+//     LEMONSQUEEZY_LIFETIME_VARIANTS       "1:201,2:202"  a major version (and
+//                                                          the ones before it)
 //
 // A purchased key's Composio user comes from the Lemon Squeezy customer, not
 // from the key. Upgrading from Pro 1 to Pro 2, or moving between lifetime and
@@ -79,11 +80,12 @@ function customerUserId(storeId, customerId) {
 }
 
 // A plan opens the desks on a version when it is a comp or a subscription,
-// or a lifetime license for that same major version.
+// or a lifetime license for that major version or a later one (a Pro 2 key
+// still works on Inkwell 1.x, so upgrading the key first locks nothing out).
 function allowsMajor(who, major) {
   if (!who || !who.ok) return false
   if (who.plan === "comp" || who.plan === "subscription") return true
-  return who.plan === "lifetime" && who.major === major
+  return who.plan === "lifetime" && Number.isInteger(who.major) && who.major >= major
 }
 
 function create(opts) {

@@ -23,7 +23,7 @@ import * as Desks from "./lib/desks.js"
 import * as J from "./lib/json.js"
 import { create as createComposio } from "./lib/composio.js"
 import { userId as licenseUserId } from "./lib/licenses.js"
-import { fromEnv as entitlementsFromEnv } from "./lib/entitlements.js"
+import { fromEnv as entitlementsFromEnv, allowsMajor } from "./lib/entitlements.js"
 import { mint, read } from "./lib/tokens.js"
 import { createLimiter, createAuthGuard } from "./lib/ratelimit.js"
 import { createAudit, silent } from "./lib/audit.js"
@@ -169,6 +169,16 @@ function plansFrom(env) {
     if (u && u.protocol === "https:") out.push({ id, url: u.toString() })
   }
   return out
+}
+
+// The major version of the Inkwell asking, from X-Inkwell-Version ("1.4.0").
+// Every release before the header existed was 1.x, so no header means 1.
+// The app reports this itself: a modified app could claim an older version,
+// which this can't prevent; it keeps honest clients on the plan they bought.
+function clientMajor(req) {
+  const m = String(req.headers["x-inkwell-version"] || "").trim().match(/^(\d{1,4})\./)
+  const n = m ? Number(m[1]) : 1
+  return n >= 1 ? n : 1
 }
 
 function positiveInt(v) {
@@ -388,6 +398,16 @@ async function handle(req, res, deps) {
   deps.authGuard.clear(ip)
   entry.user = who.userId
 
+  // A lifetime key opens the desks on its own major version only. The key is
+  // real (no strike against the address); it is for an older Inkwell.
+  const major = clientMajor(req)
+  // A key with no plan (the hand-made list on its own) is a comp.
+  const allowed = allowsMajor(Object.assign({}, who, { plan: who.plan || "comp" }), major)
+  if (!allowed && path !== "/license") {
+    entry.outcome = "upgrade"
+    return send(res, 403, { ok: false, error: "upgrade", licensed: who.major, needed: major })
+  }
+
   // One budget per license, covering every route. A desk call costs Composio
   // credits and provider quota, so it is the thing worth limiting.
   const gate = deps.limiter.take(who.userId)
@@ -450,13 +470,21 @@ async function handle(req, res, deps) {
       if (req.method !== "GET") return send(res, 405, { ok: false, error: "method not allowed" })
       entry.outcome = "license"
       const plan = ["subscription", "lifetime", "comp"].includes(who.plan) ? who.plan : "comp"
-      return send(res, 200, {
+      const body = {
         ok: true,
         plan,
         major: plan === "lifetime" && Number.isInteger(who.major) ? who.major : null,
         // The key holder's own purchase email, for filling in a renewal.
-        email: typeof who.email === "string" ? who.email : ""
-      })
+        email: typeof who.email === "string" ? who.email : "",
+        // False for a lifetime key from an older major version.
+        allowed
+      }
+      if (!allowed) {
+        body.needed = major
+        // The upgrade discount goes only to a holder of an older lifetime key.
+        if (deps.upgradeDiscount) body.discount = deps.upgradeDiscount
+      }
+      return send(res, 200, body)
     }
 
     if (path === "/status") {
@@ -525,6 +553,7 @@ function createServer(opts) {
     storeId,
     webhookSecret,
     plans: opts.plans || plansFrom(env),
+    upgradeDiscount: opts.upgradeDiscount !== undefined ? opts.upgradeDiscount : String(env.LEMONSQUEEZY_UPGRADE_DISCOUNT || "").trim().slice(0, 64),
     claims: opts.claims || createClaims({ file: String(env.INKWELL_CLAIMS_FILE || "") }),
     audit: opts.audit || (String(env.INKWELL_AUDIT || "") === "0" ? silent : createAudit({ file: env.INKWELL_AUDIT_FILE })),
     composio: opts.composio || createComposio({ env }),
