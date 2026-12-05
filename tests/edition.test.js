@@ -443,28 +443,37 @@ test("the index prints minutes as a number", () => {
   assert.ok(!html.includes("<b>3</b>") && !html.includes("<i>Lakeside"))
 })
 
-test("a free paper prints the Pro preview, and its button opens the app's Pro window", () => {
+test("a free paper prints the Pro banner: a buy button and a blurred example of two desks", () => {
   const ed = compose(gathering())
   assert.equal(ed.pro.installed, false)
-  assert.equal(ed.pro.cta, "Open the desks with Pro")
+  assert.equal(ed.pro.cta, "Buy a Pro key")
   const html = renderEdition(ed)
   assert.ok(html.includes('class="pro-preview"'))
   assert.ok(html.includes("Your other desks, set in type"))
-  assert.match(html, /<a class="btn pro-btn" id="add-desks" href="inkwell-daily:\/\/desks"[^>]*>Open the desks with Pro<\/a>/)
-  assert.ok(!/<button[^>]*add-desks/.test(html), "no disabled button any more")
+  assert.match(html, /<a class="btn pro-btn" id="add-desks" href="inkwell-daily:\/\/desks"[^>]*>Buy a Pro key <span aria-hidden="true">→<\/span><\/a>/)
   assert.ok(html.includes('data-paywall="inkwell-daily-pro"'))
-  for (const name of ["The Mail Bag", "The City Desk", "The Notebook", "The Day Book", "The Project Desk"]) assert.ok(html.includes(name), name + " is previewed")
-  assert.ok(html.includes("With Pro"))
+  for (const name of ["The Mail Bag", "The City Desk", "The Notebook", "The Day Book", "The Project Desk"]) assert.ok(html.includes(name), name + " is named")
   assert.ok(html.includes("In the Inkwell app"))
-  assert.ok(!html.includes("Coming soon"))
+  assert.ok(html.includes("Already have a key?"))
+  // The example: two desks as they would print, hidden from screen readers,
+  // blurred, and captioned as an example rather than anyone's mail.
+  const sample = (html.match(/<figure class="pro-sample"[\s\S]*?<\/figure>/) || [""])[0]
+  assert.match(sample, /<div class="pro-sample-sheet" aria-hidden="true">/)
+  assert.ok(sample.includes("Gmail") && sample.includes("Slack"))
+  assert.ok(sample.includes("#launch") && sample.includes("Contract redlines"))
+  assert.match(sample, /<figcaption id="pro-sample-cap"><span class="pro-tag">Example<\/span>/)
+  const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"))
+  assert.match(css, /\.pro-preview \{[^}]*border: 2px dotted var\(--gold\)/, "a dotted outline")
+  assert.match(css, /\.pro-sample-sheet \{[^}]*filter: blur\(1\.6px\)/, "slightly out of focus")
+  assert.ok(!/\.pro-sample figcaption \{[^}]*filter:/.test(css), "the caption stays sharp")
 })
 
 test("an ended subscription or a refused key brings the Pro notice back, saying which", () => {
   const expired = renderEdition(compose(gathering({ proInstalled: true, proLicense: "expired" })))
   assert.ok(expired.includes('class="pro-preview"'))
-  assert.ok(expired.includes('href="inkwell-daily://desks"') && expired.includes(">Renew Inkwell Pro</a>"))
-  assert.ok(renderEdition(compose(gathering({ proInstalled: true, proLicense: "upgrade" }))).includes(">Upgrade Inkwell Pro</a>"))
-  assert.ok(renderEdition(compose(gathering({ proInstalled: true, proLicense: "refused" }))).includes(">Check your Pro key</a>"))
+  assert.ok(expired.includes('href="inkwell-daily://desks"') && expired.includes(">Renew Inkwell Pro <span aria-hidden=\"true\">→</span></a>"))
+  assert.ok(renderEdition(compose(gathering({ proInstalled: true, proLicense: "upgrade" }))).includes(">Upgrade Inkwell Pro <span aria-hidden=\"true\">→</span></a>"))
+  assert.ok(renderEdition(compose(gathering({ proInstalled: true, proLicense: "refused" }))).includes(">Check your Pro key <span aria-hidden=\"true\">→</span></a>"))
   assert.ok(expired.includes("Your Pro subscription has ended"))
   assert.ok(expired.includes("Your connected accounts are kept."))
   const refused = renderEdition(compose(gathering({ proInstalled: true, proLicense: "refused" })))
@@ -477,6 +486,97 @@ test("an older lifetime key brings the notice back as an upgrade, kept off the w
   assert.ok(html.includes("Upgrade to keep your integrations"))
   assert.ok(html.includes("for an earlier version of Inkwell"))
   assert.ok(!webCopy(html).html.includes("Upgrade to keep your integrations"))
+})
+
+test("grain and creases switch on as page attributes, sit under the type, and stay off paper prints", () => {
+  const off = renderEdition(compose(gathering()))
+  assert.match(off, /<html lang="en" data-style="table"(?: data-tone="(?:dark|light)")?>/, "off by default")
+  const ed = compose(gathering({ paperTexture: { grain: true, creases: true } }))
+  const html = renderEdition(ed)
+  assert.match(html, /<html lang="en" data-style="table" data-grain="on" data-creases="on"(?: data-tone="(?:dark|light)")?>/)
+  const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"))
+  assert.match(css, /\[data-grain="on"\] \{ --tex-grain-a: url\("data:image\/png;base64,[A-Za-z0-9+\/=]+"\); --tex-grain-b: none; \}/, "one pre-rendered grain tile")
+  assert.match(css, /\[data-tone="dark"\]\[data-grain="on"\] \{ --tex-grain-a: url\("data:image\/png;base64,[A-Za-z0-9+\/=]+"\); --tex-grain-b: none; \}/, "and one for dark paper")
+  const grainRules = css.match(/\[data-(?:tone="dark"\]\[data-)?grain="on"\] \{ --tex-grain-a:[^}]*\}/g) || []
+  assert.equal(grainRules.length, 2)
+  for (const rule of grainRules) assert.ok(!/feTurbulence/.test(rule), "no SVG noise filter: WebKit paints it unevenly, as blocks and seams")
+  assert.ok(grainRules.join("").length < 80000, "the two 256 px tiles stay under 80 KB")
+  // Each texture is its own layer with one size and one repeat: in a shared
+  // layer a short size list cycled over the crease gradients and tiled the
+  // folds into a plaid across the page.
+  const creaseLayer = /\[data-creases="on"\] \.sheet::before \{([^}]*)\}/.exec(css)
+  assert.ok(creaseLayer, "the creases have their own layer")
+  assert.match(creaseLayer[1], /background-size: 100% 100%;/)
+  assert.match(creaseLayer[1], /background-repeat: no-repeat;/)
+  assert.ok(!/,/.test(/background-size:([^;]*);/.exec(creaseLayer[1])[1]), "one size for every crease gradient")
+  const grainLayer = /\[data-grain="on"\] \.sheet::after \{([^}]*)\}/.exec(css)
+  assert.ok(grainLayer, "the grain has its own layer")
+  assert.match(grainLayer[1], /background-image: var\(--tex-grain-a\);/)
+  assert.match(grainLayer[1], /background-size: 256px 256px;/)
+  assert.ok(!/tex-creases/.test(grainLayer[1]), "the creases never share the grain's tiling")
+  assert.ok(!/--tex-grain-b: url\(/.test(css), "one grain grid: a second at another size beats against it as visible seams")
+  assert.match(css, /\[data-creases="on"\] \{ --tex-creases:\s*linear-gradient\(/, "folds are lit, not drawn")
+  const creaseRule = /\[data-creases="on"\] \{ --tex-creases:([\s\S]*?); \}/.exec(css)
+  assert.ok(creaseRule && !/url\(/.test(creaseRule[1]), "creases need no image file")
+  assert.match(creaseRule ? creaseRule[1] : "", /calc\(50% - 150px\)/, "fold widths are fixed pixels, so long pages never smear them")
+  assert.match(css, /\.sheet::after \{[^}]*z-index: -1;/, "grain beneath the words")
+  assert.match(css, /\[data-creases="on"\] \.sheet::before \{[^}]*z-index: -1;/, "creases beneath the words")
+  assert.match(css, /@media print \{[\s\S]*\.sheet::after \{ display: none !important; \}/, "not on a printed paper")
+  const grainOnly = renderEdition(compose(gathering({ paperTexture: { grain: true, creases: "yes" } })))
+  assert.match(grainOnly, /<html lang="en" data-style="table" data-grain="on"(?: data-tone="(?:dark|light)")?>/, "only a real true turns one on")
+})
+
+test("on a dark theme the creases are dark: no bright crest across the page", () => {
+  const html = renderEdition(compose(gathering({ paperTexture: { creases: true } })))
+  const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"))
+  const block = (css.match(/\[data-tone="dark"\]\[data-creases="on"\] \{ --tex-creases:[\s\S]*?; \}/) || [""])[0]
+  assert.ok(block, "a dark crease set exists")
+  const whites = [...block.matchAll(/rgba\(255,255,255,([\d.]+)\)/g)].map(m => Number(m[1]))
+  assert.ok(whites.length > 0)
+  assert.ok(Math.max(...whites) <= 0.04, "the lit side is a whisper on dark paper, never a bright line")
+  const light = (css.match(/\[data-creases="on"\] \{ --tex-creases:[\s\S]*?; \}/) || [""])[0]
+  const lightMax = Math.max(...[...light.matchAll(/rgba\(255,255,24[68],([\d.]+)\)/g)].map(m => Number(m[1])))
+  assert.ok(lightMax > 0.1, "cream paper keeps its lit crest")
+})
+
+test("restyle puts an edition in the texture now chosen, and takes it out again", () => {
+  const { restyle, styleTokens } = require("../lib/render.js")
+  const html = renderEdition(compose(gathering()))
+  const on = restyle(html, null, "inkwell", "sky", { grain: true, creases: false })
+  assert.match(on, /<html lang="en" data-style="sky" data-grain="on"(?: data-tone="(?:dark|light)")?>/)
+  const off = restyle(on, null, "inkwell", "sky", { grain: false, creases: false })
+  assert.match(off, /<html lang="en" data-style="sky"(?: data-tone="(?:dark|light)")?>/)
+  assert.deepEqual(styleTokens(null, "inkwell", "flat", { creases: true }).texture, { grain: false, creases: true })
+})
+
+test("a scene style and the texture survive reading the settings", () => {
+  const P = require("../lib/platform.js")
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path")
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "inkwell-cfg-"))
+  const file = path.join(dir, "config.json")
+  try {
+    for (const style of ["table", "sky", "space", "nomad", "overlook", "tropical", "flat"]) {
+      fs.writeFileSync(file, JSON.stringify({ style }))
+      assert.equal(P.readConfig(file).style, style)
+    }
+    fs.writeFileSync(file, JSON.stringify({ style: "nonsense", texture: { grain: true, creases: 1 } }))
+    const cfg = P.readConfig(file)
+    assert.equal(cfg.style, "table")
+    assert.deepEqual(cfg.texture, { grain: true, creases: false })
+    fs.writeFileSync(file, "{}")
+    assert.deepEqual(P.readConfig(file).texture, { grain: false, creases: false })
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("the paper sits square in every style, so it doesn't drift sideways as it scrolls", () => {
+  const html = renderEdition(compose(gathering()))
+  const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"))
+  // Every rule that styles the scrolling sheet: no rotate() in any of them.
+  const sheetRules = css.match(/[^{}]*\.sheet\s*\{[^}]*\}/g) || []
+  assert.ok(sheetRules.length >= 3, "the sheet rules were found")
+  for (const rule of sheetRules) assert.ok(!/rotate\(/.test(rule), "no tilt on the sheet: " + rule.trim().slice(0, 60))
+  // The share card keeps its tilt: it is a fixed image and never scrolls.
+  assert.match(css, /\.card\s*\{[^}]*rotate\(/)
 })
 
 test("a notice about the reader's own license stays off the web copy", () => {
@@ -566,7 +666,8 @@ test("the web copy and the share card never carry a desk", () => {
 test("the free paper's web copy keeps the Pro preview", () => {
   const web = webCopy(renderEdition(compose(gathering()))).html
   assert.ok(web.includes("The Pro desks"))
-  assert.ok(web.includes('<span class="btn pro-btn">Open the desks with Pro</span>'), "the button is plain text on the public copy")
+  assert.ok(web.includes('<span class="btn pro-btn">Buy a Pro key <span aria-hidden="true">→</span></span>'), "the button is plain text on the public copy")
+  assert.ok(web.includes('<span class="pro-tag">Example</span>'), "the example is marked on the public copy too")
   assert.ok(!web.includes("inkwell-daily://desks"), "no link that only works on this Mac")
   assert.ok(!web.includes("pro:start"))
 })
@@ -632,12 +733,12 @@ test("a set page takes a new theme and font in place, keeping its wallpaper", ()
 test("the paper lies on a table by default, and can go flat", () => {
   const { restyle, styleTokens } = require("../lib/render.js")
   const table = renderEdition(compose(gathering()))
-  assert.match(table, /<html lang="en" data-style="table">/, "the table is the default")
+  assert.match(table, /<html lang="en" data-style="table"(?: data-tone="(?:dark|light)")?>/, "the table is the default")
   const flat = renderEdition(compose(gathering({ paperStyle: "flat" })))
-  assert.match(flat, /<html lang="en" data-style="flat">/)
+  assert.match(flat, /<html lang="en" data-style="flat"(?: data-tone="(?:dark|light)")?>/)
   assert.match(renderEdition(compose(gathering({ paperStyle: "glossy" }))), /data-style="table"/, "an unknown style gets the default")
-  assert.match(restyle(flat, null, "inkwell", "table"), /<html lang="en" data-style="table">/)
-  assert.match(restyle(table, null, "inkwell", "flat"), /<html lang="en" data-style="flat">/)
+  assert.match(restyle(flat, null, "inkwell", "table"), /<html lang="en" data-style="table"(?: data-tone="(?:dark|light)")?>/)
+  assert.match(restyle(table, null, "inkwell", "flat"), /<html lang="en" data-style="flat"(?: data-tone="(?:dark|light)")?>/)
   assert.equal(styleTokens(null, "inkwell", "table").look, "table")
 })
 
@@ -645,7 +746,7 @@ test("every scene is a real style with its own backdrop", () => {
   const { renderEdition, restyle, styleTokens } = require("../lib/render.js")
   for (const id of ["sky", "space", "nomad", "overlook", "tropical"]) {
     const page = renderEdition(compose(gathering({ paperStyle: id })))
-    assert.match(page, new RegExp('<html lang="en" data-style="' + id + '">'), id + " lands on the page")
+    assert.match(page, new RegExp('<html lang="en" data-style="' + id + '"(?: data-tone="(?:dark|light)")?>'), id + " lands on the page")
     assert.match(page, new RegExp('\\[data-style="' + id + '"\\] \\.sheet'), id + " has a sheet rule")
     assert.match(page, new RegExp('\\[data-style="' + id + '"\\] \\.card-body'), id + " has a share-card rule")
     assert.equal(styleTokens(null, "inkwell", id).look, id)

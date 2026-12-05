@@ -122,6 +122,7 @@ function gather(key, opt, cfg, editionKey) {
     theme: theme,
     font: cfg.font,
     paperStyle: cfg.style,
+    paperTexture: cfg.texture,
     wallpaperImage: theme.wallpaperPath ? C.imageData(theme.wallpaperPath, 1920, 70) : "",
     kickoff: [], kickoffWeek: [],
     elevation: null, elevationTomorrow: null, easel: null, easelInstalled: false, easelTomorrow: null, munger: null, mungerTomorrow: null,
@@ -442,7 +443,7 @@ function restyleCommand(opt, cfg) {
     const reads = Model.readTotal(loadReads().days, Model.dateKeyFromDate(new Date()))
     const chosen = Themes.resolve(opt.theme || cfg.theme, unlockMornings(reads, cfg), theme.palette)
     const look = opt.look || cfg.style
-    process.stdout.write(JSON.stringify({ theme: chosen.id, font: Fonts.get(opt.font || cfg.font).id, look: look || "table", style: styleTokens(chosen.palette || theme.palette, opt.font || cfg.font, look) }) + "\n")
+    process.stdout.write(JSON.stringify({ theme: chosen.id, font: Fonts.get(opt.font || cfg.font).id, look: look || "table", style: styleTokens(chosen.palette || theme.palette, opt.font || cfg.font, look, cfg.texture) }) + "\n")
     return
   }
   const index = loadIndex()
@@ -453,14 +454,14 @@ function restyleCommand(opt, cfg) {
   if (!html) { process.stderr.write("inkwell-daily: no edition to restyle\n"); process.exit(1) }
   const theme = C.desktop()
   const chosen = Themes.resolve(cfg.theme, unlockMornings(Model.readTotal(loadReads().days, key), cfg), theme.palette)
-  const out = restyle(html, chosen.palette || theme.palette, cfg.font, cfg.style)
+  const out = restyle(html, chosen.palette || theme.palette, cfg.font, cfg.style, cfg.texture)
   if (!out) { process.stderr.write("inkwell-daily: that edition is too old to restyle; build it again\n"); process.exit(1) }
   writeAtomic(file, out)
   const card = path.join(ED_DIR, key + "-share.html")
-  try { const c = restyle(fs.readFileSync(card, "utf8"), chosen.palette || theme.palette, cfg.font, cfg.style); if (c) writeAtomic(card, c) } catch (e) {}
+  try { const c = restyle(fs.readFileSync(card, "utf8"), chosen.palette || theme.palette, cfg.font, cfg.style, null); if (c) writeAtomic(card, c) } catch (e) {}
   writeAtomic(path.join(ED_DIR, "index.html"), renderIndex(index, chosen.palette || theme.palette, C.reader().name, Fonts.get(cfg.font)))
   // The tokens let an open Paper window take the change without reloading.
-  process.stdout.write(JSON.stringify({ date: key, path: file, theme: chosen.id, font: cfg.font, look: cfg.style || "table", style: styleTokens(chosen.palette || theme.palette, cfg.font, cfg.style) }) + "\n")
+  process.stdout.write(JSON.stringify({ date: key, path: file, theme: chosen.id, font: cfg.font, look: cfg.style || "table", style: styleTokens(chosen.palette || theme.palette, cfg.font, cfg.style, cfg.texture) }) + "\n")
 }
 
 function themeCommand(opt, cfg) {
@@ -544,6 +545,31 @@ function styleCommand(opt, cfg) {
   fs.mkdirSync(DATA, { recursive: true })
   writeAtomic(file, JSON.stringify(Object.assign({}, P.DEFAULTS, saved, { style: want }), null, 2) + "\n")
   process.stdout.write("Style set to " + want + ".\n")
+}
+
+// `texture` lists grain and creases; `texture grain on|off` and
+// `texture creases on|off` set one. `restyle` (or the app) puts the newest
+// edition in it at once.
+function textureCommand(opt, cfg) {
+  const kind = opt._[0]
+  const now = cfg.texture || { grain: false, creases: false }
+  if (!kind) {
+    process.stdout.write("grain     " + (now.grain ? "on" : "off") + "   noise over the whole sheet\n")
+    process.stdout.write("creases   " + (now.creases ? "on" : "off") + "   folds and handling marks\n")
+    return
+  }
+  const value = String(opt._[1] || "").toLowerCase()
+  if (!["grain", "creases"].includes(kind) || !["on", "off"].includes(value)) {
+    process.stderr.write("inkwell-daily: texture grain on|off, or texture creases on|off\n")
+    process.exit(2)
+  }
+  const file = P.configFile()
+  const saved = readJson(file) || {}
+  const texture = Object.assign({ grain: false, creases: false }, saved.texture && typeof saved.texture === "object" ? saved.texture : {}, { [kind]: value === "on" })
+  privately(DATA)
+  fs.mkdirSync(DATA, { recursive: true })
+  writeAtomic(file, JSON.stringify(Object.assign({}, P.DEFAULTS, saved, { texture }), null, 2) + "\n")
+  process.stdout.write((kind === "grain" ? "Grain" : "Creases") + " " + value + ".\n")
 }
 
 function fontCommand(opt, cfg) {
@@ -721,6 +747,7 @@ async function main() {
     case "theme": themeCommand(opt, cfg); break
     case "restyle": restyleCommand(opt, P.readConfig()); break
     case "style": styleCommand(opt, cfg); break
+    case "texture": textureCommand(opt, cfg); break
     case "font": fontCommand(opt, cfg); break
     case "trend": trendCommand(opt); break
     case "portrait": await portraitCommand(opt, cfg); break

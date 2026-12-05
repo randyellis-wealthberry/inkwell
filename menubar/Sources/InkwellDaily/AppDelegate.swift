@@ -3,9 +3,28 @@ import InkwellCore
 import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = InkwellModel()
     private var statusItem: NSStatusItem?
+    private lazy var panel: InkwellPanelController = {
+        let controller = InkwellPanelController(model: model, actions: PanelActions(
+            openPaper: { [weak self] in self?.openPaper() },
+            share: { [weak self] in self?.shareLatest() },
+            openInBrowser: { [weak self] in self?.openInBrowser() },
+            buildNow: { [weak self] in self?.buildNow() },
+            openIndex: { [weak self] in self?.openIndex() },
+            chooseTheme: { [weak self] in self?.chooseTheme() },
+            openPro: { [weak self] in self?.openPro() },
+            openSettings: { [weak self] in self?.openSettings() },
+            toggleLaunchAtLogin: { [weak self] in self?.toggleLaunchAtLogin() },
+            chooseCLI: { [weak self] in self?.chooseCLI() },
+            about: { [weak self] in self?.showAbout() },
+            quit: { [weak self] in self?.quit() }
+        ))
+        controller.willShow = { [weak self] in self?.refreshForPanel() }
+        controller.onClose = { [weak self] in self?.statusItem?.button?.highlight(false) }
+        return controller
+    }()
     private var settingsWindow: NSWindow?
     private var proWindow: NSWindow?
 
@@ -19,10 +38,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.image?.isTemplate = true
             button.toolTip = "Inkwell"
             button.setAccessibilityLabel("Inkwell")
+            // A click opens the front-page panel instead of a menu.
+            button.target = self
+            button.action = #selector(togglePanel)
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
-        let menu = NSMenu()
-        menu.delegate = self
-        item.menu = menu
         statusItem = item
 
         model.onStatusChange = { [weak self] in
@@ -31,7 +51,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.onDeskAction = { [weak self] request in
             self?.showProSettings(request)
         }
-        rebuildMenu()
     }
 
     // The paper's good / bad buttons arrive as inkwell-daily:// links.
@@ -47,13 +66,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showProSettings(_ request: DeskRequest?) {
         if proWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 520, height: 540),
+                contentRect: NSRect(x: 0, y: 0, width: 560, height: 640),
                 styleMask: [.titled, .closable],
                 backing: .buffered,
                 defer: false
             )
             window.title = "Inkwell Pro"
             window.isReleasedWhenClosed = false
+            // The paste-up: the desk is the paper's pressed tone, running under
+            // the titlebar, so the chrome disappears into the light print.
+            // The masthead carries the name, so the titlebar shows none.
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.appearance = NSAppearance(named: .aqua)
+            window.backgroundColor = NSColor(srgbRed: 0xE8 / 255, green: 0xE2 / 255, blue: 0xD3 / 255, alpha: 1)
             window.center()
             proWindow = window
         }
@@ -62,131 +88,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         proWindow?.makeKeyAndOrderFront(nil)
     }
 
-    func menuWillOpen(_ menu: NSMenu) {
+    @objc private func togglePanel() {
+        guard let button = statusItem?.button else { return }
+        panel.toggle(from: button)
+    }
+
+    // What the panel reads, fresh each time it opens.
+    private func refreshForPanel() {
         model.refresh()
         model.refreshConfig()
         model.refreshLaunchAtLogin()
         model.refreshThemeLocks()
         model.refreshPro()
-        rebuildMenu()
     }
 
     private func updateStatusItem() {
         statusItem?.button?.image = InkwellGlyph.menuBar(unread: model.status.unread)
         statusItem?.button?.image?.isTemplate = true
-    }
-
-    private func rebuildMenu() {
-        guard let menu = statusItem?.menu else { return }
-        menu.removeAllItems()
-
-        let date = NSMenuItem(
-            title: model.status.latest.map { EditionDate.display($0.date) } ?? "No edition yet",
-            action: nil,
-            keyEquivalent: ""
-        )
-        date.isEnabled = false
-        menu.addItem(date)
-
-        if let latest = model.status.latest {
-            let headline = latest.headline.isEmpty ? latest.title : latest.headline
-            let item = NSMenuItem(title: short(headline), action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            item.toolTip = headline
-            menu.addItem(item)
-        }
-
-        // Pro mode, or the way to it. Opens the Pro window either way.
-        let pro = NSMenuItem(title: model.pro.menuTitle, action: #selector(openPro), keyEquivalent: "")
-        pro.target = self
-        pro.image = NSImage(
-            systemSymbolName: model.pro.isPro ? "checkmark.seal.fill" : (model.pro == .free ? "seal" : "exclamationmark.triangle"),
-            accessibilityDescription: model.pro.isPro ? "Pro" : nil
-        )
-        pro.toolTip = model.pro.detail
-        menu.addItem(pro)
-
-        menu.addItem(.separator())
-
-        let open = NSMenuItem(title: "Open Today's Paper", action: #selector(openPaper), keyEquivalent: "o")
-        open.target = self
-        open.isEnabled = model.status.latest != nil && !model.isBuilding
-        menu.addItem(open)
-
-        let share = NSMenuItem(title: "Share Today's Paper…", action: #selector(shareLatest), keyEquivalent: "")
-        share.target = self
-        share.isEnabled = open.isEnabled
-        menu.addItem(share)
-
-        let browser = NSMenuItem(title: "Open in Browser", action: #selector(openInBrowser), keyEquivalent: "")
-        browser.target = self
-        browser.isEnabled = open.isEnabled
-        menu.addItem(browser)
-
-        let build = NSMenuItem(
-            title: model.isBuilding ? "Setting Yesterday's Edition…" : "Set Yesterday's Edition Now",
-            action: #selector(buildNow),
-            keyEquivalent: "b"
-        )
-        build.target = self
-        build.isEnabled = !model.isBuilding && model.cliURL != nil
-        menu.addItem(build)
-
-        let index = NSMenuItem(title: "Open Every Edition", action: #selector(openIndex), keyEquivalent: "")
-        index.target = self
-        index.isEnabled = model.status.editionCount > 0 && model.cliURL != nil
-        menu.addItem(index)
-
-        menu.addItem(.separator())
-
-        let themeItem = NSMenuItem(title: "Theme", action: nil, keyEquivalent: "")
-        let themeMenu = NSMenu(title: "Theme")
-        for theme in InkwellTheme.all {
-            let left = model.themeLocks[theme.id]
-            let title = left.map { "\(theme.name) · \($0) more \($0 == 1 ? "morning" : "mornings")" } ?? theme.name
-            let item = NSMenuItem(title: title, action: left == nil ? #selector(setTheme(_:)) : nil, keyEquivalent: "")
-            item.target = self
-            item.isEnabled = left == nil
-            item.representedObject = theme.id
-            item.state = model.theme == theme.id ? .on : .off
-            themeMenu.addItem(item)
-        }
-        themeItem.submenu = themeMenu
-        menu.addItem(themeItem)
-
-        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
-        settings.target = self
-        menu.addItem(settings)
-
-        let login = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
-        login.target = self
-        login.state = model.launchAtLogin ? .on : .off
-        menu.addItem(login)
-
-        if let error = model.lastError {
-            menu.addItem(.separator())
-            let item = NSMenuItem(title: "Error: \(short(error))", action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            item.toolTip = error
-            menu.addItem(item)
-        }
-
-        if model.cliURL == nil {
-            menu.addItem(.separator())
-            let locate = NSMenuItem(title: "Locate inkwell-daily Command…", action: #selector(chooseCLI), keyEquivalent: "")
-            locate.target = self
-            menu.addItem(locate)
-        }
-
-        menu.addItem(.separator())
-
-        let about = NSMenuItem(title: "About Inkwell", action: #selector(showAbout), keyEquivalent: "")
-        about.target = self
-        menu.addItem(about)
-
-        let quit = NSMenuItem(title: "Quit Inkwell", action: #selector(quit), keyEquivalent: "q")
-        quit.target = self
-        menu.addItem(quit)
     }
 
     private func buildMainMenu() {
@@ -251,14 +169,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.windowsMenu = windowMenu
     }
 
-    private func short(_ text: String) -> String {
-        let clean = text.replacingOccurrences(of: "\n", with: " ")
-        return clean.count > 90 ? String(clean.prefix(90)) + "…" : clean
-    }
-
     @objc private func openPaper() {
         model.openPaper()
-        rebuildMenu()
     }
 
     @objc private func shareLatest() {
@@ -271,7 +183,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func buildNow() {
         model.buildNow()
-        rebuildMenu()
     }
 
     @objc private func openIndex() {
@@ -281,17 +192,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func setTheme(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
         model.setTheme(id)
-        rebuildMenu()
+    }
+
+    /// The themes as a native menu at the pointer, from the panel's Theme row.
+    private func chooseTheme() {
+        let menu = NSMenu(title: "Theme")
+        for theme in InkwellTheme.all {
+            let left = model.themeLocks[theme.id]
+            let title = left.map { "\(theme.name) · \($0) more \($0 == 1 ? "morning" : "mornings")" } ?? theme.name
+            let item = NSMenuItem(title: title, action: left == nil ? #selector(setTheme(_:)) : nil, keyEquivalent: "")
+            item.target = self
+            item.isEnabled = left == nil
+            item.representedObject = theme.id
+            item.state = model.theme == theme.id ? .on : .off
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 
     @objc private func toggleLaunchAtLogin() {
         model.setLaunchAtLogin(!model.launchAtLogin)
-        rebuildMenu()
     }
 
     @objc private func chooseCLI() {
         model.chooseCLI()
-        rebuildMenu()
     }
 
     @objc private func openPro() {
@@ -301,13 +225,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openSettings() {
         if settingsWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 500, height: 620),
+                contentRect: NSRect(x: 0, y: 0, width: 560, height: 680),
                 styleMask: [.titled, .closable, .miniaturizable],
                 backing: .buffered,
                 defer: false
             )
             window.title = "Inkwell Settings"
             window.isReleasedWhenClosed = false
+            // The paste-up: the desk is the paper's pressed tone, running under
+            // the titlebar, so the chrome goes light and disappears; the
+            // clippings lift off it on shadow alone. The masthead carries the
+            // name, so the titlebar shows none.
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.appearance = NSAppearance(named: .aqua)
+            window.backgroundColor = NSColor(srgbRed: 0xE8 / 255, green: 0xE2 / 255, blue: 0xD3 / 255, alpha: 1)
             window.contentView = NSHostingView(rootView: SettingsView(model: model))
             window.center()
             settingsWindow = window
