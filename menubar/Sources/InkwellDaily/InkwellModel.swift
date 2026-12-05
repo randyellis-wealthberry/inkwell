@@ -257,7 +257,12 @@ final class InkwellModel {
     func refreshPro(force: Bool = false, rebuildIfActivated: Bool = false) {
         let target = desk.license + "\n" + desk.proxyUrl
         let keyChanged = target != proCheckedFor
-        if !force, !keyChanged, let at = proCheckedAt, Date().timeIntervalSince(at) < 600 { return }
+        // A key that couldn't be checked (the service was down) is asked
+        // again at once: waiting ten minutes would keep Pro off after the
+        // service is back.
+        var couldNotCheck = false
+        if case .unverified = pro { couldNotCheck = true }
+        if !force, !keyChanged, !couldNotCheck, let at = proCheckedAt, Date().timeIntervalSince(at) < 600 { return }
         proCheckedFor = target
         proCheckedAt = Date()
         proTask?.cancel()
