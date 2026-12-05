@@ -479,6 +479,17 @@ test("an older lifetime key brings the notice back as an upgrade, kept off the w
   assert.ok(!webCopy(html).html.includes("Upgrade to keep your integrations"))
 })
 
+test("the paper sits square in every style, so it doesn't drift sideways as it scrolls", () => {
+  const html = renderEdition(compose(gathering()))
+  const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"))
+  // Every rule that styles the scrolling sheet: no rotate() in any of them.
+  const sheetRules = css.match(/[^{}]*\.sheet\s*\{[^}]*\}/g) || []
+  assert.ok(sheetRules.length >= 3, "the sheet rules were found")
+  for (const rule of sheetRules) assert.ok(!/rotate\(/.test(rule), "no tilt on the sheet: " + rule.trim().slice(0, 60))
+  // The share card keeps its tilt: it is a fixed image and never scrolls.
+  assert.match(css, /\.card\s*\{[^}]*rotate\(/)
+})
+
 test("a notice about the reader's own license stays off the web copy", () => {
   const { webCopy } = require("../lib/web.js")
   const lapsed = webCopy(renderEdition(compose(gathering({ proInstalled: true, proLicense: "expired" })))).html
