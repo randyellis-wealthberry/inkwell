@@ -18,7 +18,8 @@ import { pathToFileURL } from "node:url"
 import * as Desks from "./lib/desks.js"
 import * as J from "./lib/json.js"
 import { create as createComposio } from "./lib/composio.js"
-import { fromEnv, userId as licenseUserId } from "./lib/licenses.js"
+import { userId as licenseUserId } from "./lib/licenses.js"
+import { fromEnv as entitlementsFromEnv } from "./lib/entitlements.js"
 import { mint, read } from "./lib/tokens.js"
 import { createLimiter, createAuthGuard } from "./lib/ratelimit.js"
 import { createAudit, silent } from "./lib/audit.js"
@@ -268,15 +269,23 @@ async function handle(req, res, deps) {
   }
 
   const given = bearer(req)
-  const who = deps.licenses.check(given)
+  const who = await deps.licenses.check(given)
   if (!who.ok) {
+    // Lemon Squeezy could not be asked and this key has no good answer on
+    // file. That is our outage, not the reader's guess: no strike against
+    // the address, and a retry rather than a refusal.
+    if (who.reason === "unavailable") {
+      entry.outcome = "license-unavailable"
+      return send(res, 503, { ok: false, error: "license check unavailable" }, { "retry-after": "60" })
+    }
     deps.authGuard.fail(ip)
     // A refused key drops its cached Composio session straight away, so a
     // revoked license stops reading on this instance before its TTL is up.
     // Other instances are covered by the ten-minute session lifetime.
-    if (given) deps.composio.forget(licenseUserId(given))
-    entry.outcome = "denied"
-    return send(res, 401, { ok: false, error: "license" })
+    if (who.formerUserId) deps.composio.forget(who.formerUserId)
+    else if (given) deps.composio.forget(licenseUserId(given))
+    entry.outcome = who.reason === "expired" ? "expired" : "denied"
+    return send(res, 401, { ok: false, error: who.reason === "expired" ? "expired" : "license" })
   }
   deps.authGuard.clear(ip)
   entry.user = who.userId
@@ -370,7 +379,7 @@ async function handle(req, res, deps) {
 function createServer(opts) {
   opts = opts || {}
   const env = opts.env || process.env
-  const licenses = opts.licenses || fromEnv(env)
+  const licenses = opts.licenses || entitlementsFromEnv(env)
   const signing = opts.signing || String(env.INKWELL_SIGNING_SECRET || "")
   if (!signing && !opts.licenses) {
     if (String(env.NODE_ENV || "") === "production") throw new Error("INKWELL_SIGNING_SECRET is required in production")
@@ -381,8 +390,8 @@ function createServer(opts) {
   // Say it once, at startup, rather than leaving an operator to discover it
   // from a 401 later. Only when this process built its own list.
   if (!opts.licenses) {
-    if (licenses.count() === 0) {
-      process.stderr.write("inkwell-desks: no licenses configured; every request will be refused. Generate one with `node scripts/new-license.mjs`.\n")
+    if (licenses.count() === 0 && !licenses.remote()) {
+      process.stderr.write("inkwell-desks: no licenses configured and Lemon Squeezy is off; every request will be refused. Set LEMONSQUEEZY_* or generate a key with `node scripts/new-license.mjs`.\n")
     }
     if (licenses.weak() > 0) {
       process.stderr.write("inkwell-desks: " + licenses.weak() + " placeholder or short license(s); " +

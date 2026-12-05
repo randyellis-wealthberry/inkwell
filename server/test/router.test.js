@@ -313,6 +313,57 @@ test("a guessed license is refused, and repeated guesses are blocked", async () 
   } finally { await s.close() }
 })
 
+// Lemon Squeezy keys go through lib/entitlements.js; these stand in for it,
+// so the router's side of each answer is tested on its own.
+function scripted(answers) {
+  return { check: async (key) => answers[key] || { ok: false, reason: "license" } }
+}
+
+test("when Lemon Squeezy cannot be asked, the answer is a 503 to retry, and no strike against the address", async () => {
+  const authGuard = createAuthGuard({ limit: 1, windowMs: 600000, now: () => 0 })
+  const licenses = scripted({
+    "down-key": { ok: false, reason: "unavailable" },
+    "good-key": { ok: true, userId: "ink_ls_000000000000000000000000", plan: "subscription", major: null }
+  })
+  const s = await up(fake(), { licenses, authGuard })
+  try {
+    for (let i = 0; i < 3; i++) {
+      const r = await get(s.base, "/status", "down-key")
+      assert.equal(r.status, 503)
+      assert.equal(r.headers.get("retry-after"), "60")
+    }
+    assert.equal((await get(s.base, "/status", "good-key")).status, 200, "an outage never blocks the address")
+    assert.equal(s.entries[0].outcome, "license-unavailable")
+  } finally { await s.close() }
+})
+
+test("an expired subscription says expired, and a key that was good drops its customer's session", async () => {
+  const forgotten = []
+  const licenses = scripted({
+    "lapsed-key": { ok: false, reason: "expired", formerUserId: "ink_ls_111111111111111111111111" }
+  })
+  const s = await up(fake({ forget: (u) => forgotten.push(u) }), { licenses })
+  try {
+    const r = await get(s.base, "/desk/gmail", "lapsed-key")
+    assert.equal(r.status, 401)
+    assert.deepEqual(await r.json(), { ok: false, error: "expired" })
+    assert.deepEqual(forgotten, ["ink_ls_111111111111111111111111"])
+    assert.equal(s.entries[0].outcome, "expired")
+  } finally { await s.close() }
+})
+
+test("a Lemon Squeezy customer reads under their own user id", async () => {
+  const seen = []
+  const licenses = scripted({
+    "paid-key": { ok: true, userId: "ink_ls_222222222222222222222222", plan: "lifetime", major: 1 }
+  })
+  const s = await up(fake({ connected: async (u) => { seen.push(u); return new Set(["gmail"]) } }), { licenses })
+  try {
+    assert.equal((await get(s.base, "/status", "paid-key")).status, 200)
+    assert.deepEqual(seen, ["ink_ls_222222222222222222222222"])
+  } finally { await s.close() }
+})
+
 test("a name from Object.prototype is not a desk or a toolkit", async () => {
   const s = await up(fake())
   try {

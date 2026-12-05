@@ -133,7 +133,21 @@ That ten minutes is the point. A session is cheap to recreate and carries the us
 
 Each license gets `INKWELL_RATE_LIMIT` calls an hour (default 60) and `INKWELL_MAX_IN_FLIGHT` desk calls open at once (default 2). Over budget, the answer is `429` with a `Retry-After`. The buckets are in memory, so with several instances a license gets one budget per instance — approximate rather than wrong at this scale, and the first thing to move to a shared store if it grows.
 
-Replace `lib/licenses.js` when licenses need expiry, seats or a Stripe webhook. Keep the `check(key) → { ok, userId }` contract and the rest of the service is unchanged.
+### Purchased keys (Lemon Squeezy)
+
+`lib/entitlements.js` sits in front of `lib/licenses.js`. A key on the hand-made list is a **comp** license: good for every version, with the same `ink_<24 hex>` user it always had. Any other key is checked against Lemon Squeezy's License API (`POST /v1/licenses/validate`) and judged by its variant:
+
+| Setting | Meaning |
+| --- | --- |
+| `LEMONSQUEEZY_STORE_ID` | Only keys from this store are accepted. A key from any other store validates at Lemon Squeezy too, so this check matters. |
+| `LEMONSQUEEZY_SUBSCRIPTION_VARIANTS` | Comma-separated variant ids. Every version of Inkwell while the subscription is paid; Lemon Squeezy expires the key when the subscription ends. |
+| `LEMONSQUEEZY_LIFETIME_VARIANTS` | `major:variant` pairs, such as `1:201,2:202`. A lifetime key opens the desks on its own major version only. |
+
+If any of the three is missing, purchased keys are refused and only hand-made keys work.
+
+A purchased key's Composio user is `ink_ls_<24 hex>`, made from the store and the **customer** id, not the key. Upgrading from Pro 1 to Pro 2, or moving between lifetime and a subscription, issues a new key to the same customer, and the reader's connected accounts carry over.
+
+Answers are cached by key hash: a good answer for 10 minutes, a refusal for 1. When Lemon Squeezy can't be reached (network error, timeout, 5xx or 429), a key that was good keeps working for 72 hours on its last answer. A key with no good answer on file gets `503` with `Retry-After: 60`, and that does **not** count as a failed attempt against the address, so an outage cannot block readers. An expired key gets `401 { "error": "expired" }` so the app can offer to renew; any other refusal is `401 { "error": "license" }`. A key that was good and is then refused drops its customer's Composio session at once.
 
 A license is looked up by hash in a set, so a request costs the same whether you have ten customers or ten thousand. Failed attempts are capped separately: `INKWELL_AUTH_FAILURES` (default 20) per address per ten minutes, after which every request from that address is a `429` with `Retry-After` — including one with a good key, so a shared address cannot be used to grind. Brute force against a 256-bit key is impractical either way; the cap is there so the attempts cost nothing.
 
