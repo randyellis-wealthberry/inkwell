@@ -97,6 +97,15 @@ final class InkwellModel {
     @ObservationIgnored var onStatusChange: (() -> Void)?
     @ObservationIgnored var onDeskAction: ((DeskRequest?) -> Void)?
     @ObservationIgnored private var hasDraftInFlight = false
+    /// One settings save (and restyle) runs at a time; a change made while
+    /// one is running is picked up by a second pass, so the last pick wins.
+    @ObservationIgnored private var isCommitting = false
+    @ObservationIgnored private var commitPending = false
+    /// One preview runs at a time. The token marks the newest request, so a
+    /// slow answer for an older pick never paints over a newer one.
+    @ObservationIgnored private var previewToken = 0
+    @ObservationIgnored private var isPreviewing = false
+    @ObservationIgnored private var previewPending = false
     @ObservationIgnored private lazy var paper: PaperWindow = {
         let window = PaperWindow(bar: PaperBar(model: self))
         window.onRate = { [weak self] rating in self?.ratePortrait(rating) }
@@ -139,13 +148,17 @@ final class InkwellModel {
         if let value = config["notify"] as? Bool {
             notify = value
         }
-        if let value = config["theme"] as? String, !value.isEmpty {
-            theme = value
+        // While a change is being saved, the file on disk is older than the
+        // pick on screen; reading it now would snap the picker back.
+        if !isCommitting {
+            if let value = config["theme"] as? String, !value.isEmpty {
+                theme = value
+            }
+            if let value = config["font"] as? String, !value.isEmpty {
+                font = value
+            }
+            look = (config["style"] as? String).flatMap { PaperLook.all.map(\.id).contains($0) ? $0 : nil } ?? "table"
         }
-        if let value = config["font"] as? String, !value.isEmpty {
-            font = value
-        }
-        look = (config["style"] as? String).flatMap { PaperLook.all.map(\.id).contains($0) ? $0 : nil } ?? "table"
         if !hasDraftInFlight { draftTheme = theme; draftFont = font; draftLook = look }
         headlines = Headlines(config["headlines"] as? [String: Any] ?? [:])
         hasServiceKey = !headlines.service.isEmpty && Keychain.has(headlines.service)
@@ -345,25 +358,19 @@ final class InkwellModel {
 
     // Like the font: set it, then reset the newest edition in it and open it.
     func setTheme(_ id: String) {
-        guard id != theme, !isBuilding, !isApplying, themeLocks[id] == nil else { return }
+        guard id != theme, !isBuilding, themeLocks[id] == nil else { return }
         theme = id
-        run(["theme", id]) { result in
-            self.refreshConfig()
-            guard case .success = result else { return }
-            self.restyleLatest()
-        }
+        if !hasDraftInFlight { draftTheme = id }
+        commitSettings()
     }
 
     // A new pairing is set, then the newest edition is reset in it and opened,
     // so the change shows at once instead of tomorrow morning.
     func setFont(_ id: String) {
-        guard id != font, !isBuilding, !isApplying else { return }
+        guard id != font, !isBuilding else { return }
         font = id
-        run(["font", id]) { result in
-            self.refreshConfig()
-            guard case .success = result else { return }
-            self.restyleLatest()
-        }
+        if !hasDraftInFlight { draftFont = id }
+        commitSettings()
     }
 
     // MARK: Previewing in the Paper window
@@ -389,14 +396,10 @@ final class InkwellModel {
 
     // Settings sets the look at once, like the theme and font.
     func setLook(_ id: String) {
-        guard id != look, !isBuilding, !isApplying else { return }
+        guard id != look, !isBuilding else { return }
         look = id
-        draftLook = id
-        run(["style", id]) { result in
-            self.refreshConfig()
-            guard case .success = result else { return }
-            self.restyleLatest()
-        }
+        if !hasDraftInFlight { draftLook = id }
+        commitSettings()
     }
 
     func revertDraft() {
@@ -410,43 +413,88 @@ final class InkwellModel {
     // Saves the previewed theme and font, then restyles the file to match.
     func applyDraft() {
         guard hasDraft, !isApplying else { return }
-        var steps: [[String]] = []
-        if draftTheme != theme { steps.append(["theme", draftTheme]) }
-        if draftFont != font { steps.append(["font", draftFont]) }
-        if draftLook != look { steps.append(["style", draftLook]) }
+        theme = draftTheme
+        font = draftFont
+        look = draftLook
+        // Any preview still on its way is for what is being applied now.
+        cancelPreview()
+        commitSettings()
+    }
+
+    // Writes whatever differs from the config file, then restyles the newest
+    // edition. Picks made meanwhile wait for one more pass, never dropped.
+    private func commitSettings() {
+        guard !isCommitting else { commitPending = true; return }
+        isCommitting = true
+        commitPending = false
         isApplying = true
+        let saved = ConfigStore.read(InkwellPaths.configFile())
+        var steps: [[String]] = []
+        if (saved["theme"] as? String ?? "") != theme { steps.append(["theme", theme]) }
+        if (saved["font"] as? String ?? "") != font { steps.append(["font", font]) }
+        if (saved["style"] as? String ?? "table") != look { steps.append(["style", look]) }
         save(steps)
     }
 
     private func save(_ steps: [[String]]) {
         guard let step = steps.first else {
-            hasDraftInFlight = false
-            refreshConfig()
-            isApplying = false
-            restyleLatest()
+            restyleLatest { self.finishCommit(ok: true) }
             return
         }
         run(step) { result in
             guard case .success = result else {
-                // lastError says why; the preview stays so nothing is lost.
-                self.isApplying = false
+                // lastError says why; a preview stays so nothing is lost.
+                self.finishCommit(ok: false)
                 return
             }
             self.save(Array(steps.dropFirst()))
         }
     }
 
+    private func finishCommit(ok: Bool) {
+        if commitPending && ok {
+            isCommitting = false
+            commitSettings()
+            return
+        }
+        isCommitting = false
+        commitPending = false
+        isApplying = false
+        refreshConfig()
+        // A preview picked while applying is still a preview; otherwise the
+        // draft now matches what was saved.
+        hasDraftInFlight = hasDraft
+    }
+
     // A preview nobody applied doesn't outlive the window.
     func paperClosed() {
+        cancelPreview()
         draftTheme = theme
         draftFont = font
         draftLook = look
         hasDraftInFlight = false
     }
 
+    private func cancelPreview() {
+        previewToken += 1
+        previewPending = false
+    }
+
     private func showDraft() {
+        previewToken += 1
+        guard !isPreviewing else { previewPending = true; return }
+        isPreviewing = true
+        let token = previewToken
         run(["restyle", "--preview", "--theme", draftTheme, "--font", draftFont, "--look", draftLook]) { result in
-            guard case .success(let output) = result, let style = Self.style(output) else { return }
+            self.isPreviewing = false
+            if self.previewPending {
+                // Something newer was picked while this ran: show that instead.
+                self.previewPending = false
+                self.showDraft()
+                return
+            }
+            guard token == self.previewToken, case .success(let output) = result,
+                  let style = Self.style(output) else { return }
             self.paper.apply(style: style)
         }
     }
@@ -459,10 +507,11 @@ final class InkwellModel {
 
     // A theme or font only changes colours and type, so the newest edition is
     // restyled in place (a fraction of a second) rather than set again.
-    func restyleLatest() {
-        isApplying = true
+    // The caller (commitSettings) owns isApplying, so a second pass for a
+    // newer pick doesn't flicker the spinner off and on.
+    private func restyleLatest(_ done: @escaping () -> Void) {
         run(["restyle"]) { result in
-            self.isApplying = false
+            defer { done() }
             switch result {
             case .success(let output):
                 // An open paper takes the new style without reloading.
