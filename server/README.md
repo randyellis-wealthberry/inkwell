@@ -147,7 +147,7 @@ If any of the three is missing, purchased keys are refused and only hand-made ke
 
 A purchased key's Composio user is `ink_ls_<24 hex>`, made from the store and the **customer** id, not the key. Upgrading from Pro 1 to Pro 2, or moving between lifetime and a subscription, issues a new key to the same customer, and the reader's connected accounts carry over.
 
-Answers are cached by key hash: a good answer for 10 minutes, a refusal for 1. When Lemon Squeezy can't be reached (network error, timeout, 5xx or 429), a key that was good keeps working for 72 hours on its last answer. A key with no good answer on file gets `503` with `Retry-After: 60`, and that does **not** count as a failed attempt against the address, so an outage cannot block readers. An expired key gets `401 { "error": "expired" }` so the app can offer to renew; any other refusal is `401 { "error": "license" }`. A key that was good and is then refused drops its customer's Composio session at once.
+Answers are cached by key hash: a good answer for 10 minutes, a refusal for 1. When Lemon Squeezy can't be reached (network error, timeout, 5xx or 429), a key that was good keeps working for 72 hours on its last answer, and the service stops asking for 30 seconds after each failed call, so an outage doesn't make every request wait out a timeout. Concurrent checks of one key share a single call. A key with no good answer on file gets `503` with `Retry-After: 60`, and that does **not** count as a failed attempt against the address, so an outage cannot block readers. An expired key gets `401 { "error": "expired" }` so the app can offer to renew; any other refusal is `401 { "error": "license" }`. A key that was good and is then refused drops its customer's Composio session at once.
 
 A license is looked up by hash in a set, so a request costs the same whether you have ten customers or ten thousand. Failed attempts are capped separately: `INKWELL_AUTH_FAILURES` (default 20) per address per ten minutes, after which every request from that address is a `429` with `Retry-After` — including one with a good key, so a shared address cannot be used to grind. Brute force against a 256-bit key is impractical either way; the cap is there so the attempts cost nothing.
 
@@ -161,7 +161,7 @@ One JSON line per request goes to stdout:
 {"at":"2026-11-08T06:40:11.204Z","ip":"203.0.113.7","method":"GET","path":"/desk/gmail","user":"ink_9f2c…","outcome":"desk:open","status":200,"ms":412}
 ```
 
-`user` is the hashed license, so an incident can answer "who read which desk, when" without the key ever being in a log. There is no body, no subject line, no token. `INKWELL_AUDIT=0` silences it; `INKWELL_AUDIT_FILE` writes a `0600` file instead.
+`user` is the Composio user: a hash of the license for hand-made keys, and of the Lemon Squeezy customer for purchased ones, so an incident can answer "who read which desk, when" without the key ever being in a log. There is no body, no subject line, no token. `INKWELL_AUDIT=0` silences it; `INKWELL_AUDIT_FILE` writes a `0600` file instead.
 
 ## Before you ship this
 

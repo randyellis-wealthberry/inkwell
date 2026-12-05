@@ -36,6 +36,7 @@ const DEFAULTS = {
   failTtlMs: 1 * MINUTE, // how long a refusal is remembered
   graceMs: 72 * 60 * MINUTE, // how long a good answer is used while the API is down
   timeoutMs: 8000,
+  breakerMs: 30 * 1000, // after a failed call, how long to stop asking
   maxEntries: 10000
 }
 
@@ -101,6 +102,12 @@ function create(opts) {
 
   // key hash -> { at, result, good, goodAt }
   const cache = new Map()
+  // key hash -> the check already asking Lemon Squeezy, so concurrent
+  // requests for one key share one call.
+  const pending = new Map()
+  // While Lemon Squeezy is failing, stop asking until this time. Without it,
+  // an outage turns every request with an unseen key into an 8-second wait.
+  let quietUntil = 0
 
   function remember(h, value) {
     cache.delete(h)
@@ -153,10 +160,22 @@ function create(opts) {
     const seen = cache.get(h)
     if (seen && t - seen.at < (seen.result.ok ? cfg.okTtlMs : cfg.failTtlMs)) return seen.result
 
+    const fallback = () => seen && seen.good && t - seen.goodAt < cfg.graceMs ? seen.good : { ok: false, reason: "unavailable" }
+    if (t < quietUntil) return fallback()
+
+    if (!pending.has(h)) {
+      const call = refresh(given, h, seen, t).finally(() => pending.delete(h))
+      pending.set(h, call)
+    }
+    return pending.get(h)
+  }
+
+  async function refresh(given, h, seen, t) {
     let result
     try {
       result = judge(await ask(given))
     } catch (e) {
+      quietUntil = now() + cfg.breakerMs
       if (seen && seen.good && t - seen.goodAt < cfg.graceMs) return seen.good
       return { ok: false, reason: "unavailable" }
     }

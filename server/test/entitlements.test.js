@@ -165,6 +165,42 @@ test("a 5xx, a 429, a timeout or a non-JSON answer is unavailable, not a refusal
   assert.equal((await make(lemon({ status: 200, body: undefined })).check(KEY)).reason, "unavailable")
 })
 
+test("after a failed call, nothing is asked for 30 seconds; a key seen good still works meanwhile", async () => {
+  const now = clock()
+  const f = lemon(answer(), new Error("fetch failed"), new Error("fetch failed"), answer())
+  const e = make(f, { now })
+  const good = await e.check(KEY)
+  now.advance(11 * 60 * 1000)
+  assert.deepEqual(await e.check(KEY), good) // this call fails; grace answers
+  assert.equal(f.calls.length, 2)
+  const other = "11111111-2222-3333-4444-555555555555"
+  assert.deepEqual(await e.check(other), { ok: false, reason: "unavailable" })
+  assert.deepEqual(await e.check(KEY), good)
+  assert.equal(f.calls.length, 2, "no calls while quiet")
+  now.advance(31 * 1000)
+  await e.check(other) // asks again, fails, quiet again
+  assert.equal(f.calls.length, 3)
+  now.advance(31 * 1000)
+  assert.equal((await e.check(other)).ok, true)
+  assert.equal(f.calls.length, 4)
+})
+
+test("concurrent checks of one key share one call", async () => {
+  let release
+  const gate = new Promise(r => { release = r })
+  const calls = []
+  const slow = async (url, init) => { calls.push(init); await gate; return { status: 200, ok: true, json: async () => answer() } }
+  const e = make(slow)
+  const all = Promise.all([e.check(KEY), e.check(KEY), e.check(KEY)])
+  release()
+  const results = await all
+  assert.equal(calls.length, 1)
+  assert.ok(results.every(r => r.ok))
+  // And the next check after it settles is a cache hit, not a new call.
+  await e.check(KEY)
+  assert.equal(calls.length, 1)
+})
+
 test("a key that was good and is now refused names its former user, so the session can be dropped", async () => {
   const now = clock()
   const f = lemon(answer({ customer: 9 }), answer({ status: "disabled" }))
