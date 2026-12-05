@@ -57,6 +57,10 @@ curl -s -H "Authorization: Bearer $LICENSE" \
 | `GET /desk/:id` | One desk, shaped. `id` is `gmail`, `slack`, `notion`, `calendar` or `basecamp`. |
 | `GET /integrations` | `{ ok, integrations, total, connected }`. The 25 most popular Composio toolkits, each with `connected`. |
 | `GET /sections` | `{ ok, sections }`. The reader folds, grouped by desk. `?date=YYYY-MM-DD&tz=Area/City`. |
+| `GET /license` | `{ ok, plan, major }`. What the key is, for the app's Pro badge: `subscription`, `lifetime` (with its major version) or `comp`. |
+| `GET /plans` | No license. `{ ok, plans: [{ id, url }] }`, the checkout links for the Buy buttons. |
+| `POST /webhooks/lemonsqueezy` | No license; signed by Lemon Squeezy. Holds a bought key for the app's claim. |
+| `GET /claim` | No license. `X-Inkwell-Claim` header. `{ ok, key }` once, or `404 { pending: true }`. |
 | `?to=YYYY-MM-DD` | The edition's date. Defaults to today (UTC). |
 | `?from=YYYY-MM-DD` | The start of the desk's window. Notion uses it; the rest fix their own. |
 | `?tz=Area/City` | How times are printed. The plugin sends the reader's zone. |
@@ -152,6 +156,15 @@ Answers are cached by key hash: a good answer for 10 minutes, a refusal for 1. W
 A license is looked up by hash in a set, so a request costs the same whether you have ten customers or ten thousand. Failed attempts are capped separately: `INKWELL_AUTH_FAILURES` (default 20) per address per ten minutes, after which every request from that address is a `429` with `Retry-After` — including one with a good key, so a shared address cannot be used to grind. Brute force against a 256-bit key is impractical either way; the cap is there so the attempts cost nothing.
 
 Behind a proxy, set `INKWELL_TRUST_PROXY=1`. The cap then keys on the last `X-Forwarded-For` hop — the address your proxy itself saw — not the first, which a client can invent.
+
+### Buying and delivery
+
+The app's **Buy** buttons ask `GET /plans` (no license) for the checkout links in `LEMONSQUEEZY_CHECKOUT_MONTHLY`, `_YEARLY` and `_LIFETIME`, then open one with a hidden one-time claim: 32 random bytes the app made and kept, passed as `checkout[custom][claim]`. Lemon Squeezy returns custom data in its license-key webhooks, so when the purchase completes:
+
+1. `POST /webhooks/lemonsqueezy` checks `X-Signature` (the hex HMAC-SHA256 of the raw body with `LEMONSQUEEZY_WEBHOOK_SECRET`) before reading anything. A `license_key_created` event for this store with a well-formed claim holds the new key under the claim's **hash**. Every signed request gets `200` so Lemon Squeezy doesn't retry; anything unsigned gets `401`.
+2. The app polls `GET /claim` with the claim in an `X-Inkwell-Claim` header and gets the key exactly once (`404 { pending: true }` until then).
+
+Only the app that made the claim knows it, and at 256 bits it can't be guessed. The app never accepts a key from a link, so no web page can push a key into it. An uncollected key is dropped after a day (the reader still has it in the receipt email). Claims live in memory, and in `INKWELL_CLAIMS_FILE` (0600) when set, so this assumes one instance.
 
 ## Logs
 

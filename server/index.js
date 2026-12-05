@@ -5,6 +5,9 @@
 //   POST /connect { toolkit }      { ok, url }                 — the Pro sheet
 //   GET  /desk/:id?to=&from=&tz=   one shaped desk             — the paper's Pro desks
 //   GET  /license                  { ok, plan, major }         — the app's Pro badge
+//   GET  /plans                    { ok, plans: [{ id, url }] } — no license; the Buy buttons
+//   POST /webhooks/lemonsqueezy    signed by Lemon Squeezy; holds a bought key for its claim
+//   GET  /claim  (x-inkwell-claim) { ok, key } once            — no license; the app collects it
 //
 // The first two are the contract menubar/Sources/InkwellCore/HostedDeskClient.swift
 // already speaks; keep them in step with it. The third is new, for the plugin.
@@ -13,7 +16,7 @@
 // provider token, to the client. What goes back is only what the paper prints.
 
 import http from "node:http"
-import { randomBytes } from "node:crypto"
+import { randomBytes, createHmac, timingSafeEqual } from "node:crypto"
 import { pathToFileURL } from "node:url"
 
 import * as Desks from "./lib/desks.js"
@@ -24,6 +27,7 @@ import { fromEnv as entitlementsFromEnv } from "./lib/entitlements.js"
 import { mint, read } from "./lib/tokens.js"
 import { createLimiter, createAuthGuard } from "./lib/ratelimit.js"
 import { createAudit, silent } from "./lib/audit.js"
+import { create as createClaims, isClaim } from "./lib/claims.js"
 
 function today() { return new Date().toISOString().slice(0, 10) }
 
@@ -128,6 +132,48 @@ function readJson(req) {
     })
     req.on("error", reject)
   })
+}
+
+// The raw bytes of a body, for a signature over exactly what was sent.
+function readRaw(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0
+    const chunks = []
+    req.on("data", c => {
+      size += c.length
+      if (size > limit) { reject(new Error("body too large")); req.destroy(); return }
+      chunks.push(c)
+    })
+    req.on("end", () => resolve(Buffer.concat(chunks)))
+    req.on("error", reject)
+  })
+}
+
+// Lemon Squeezy signs each webhook: X-Signature is the hex HMAC-SHA256 of the
+// raw body with the webhook's signing secret.
+function signedBy(secret, raw, header) {
+  if (!secret || typeof header !== "string" || !/^[0-9a-f]+$/i.test(header)) return false
+  const want = createHmac("sha256", secret).update(raw).digest()
+  const got = Buffer.from(header, "hex")
+  return got.length === want.length && timingSafeEqual(got, want)
+}
+
+// The checkout links the app's Buy buttons open, from the environment. Only
+// https; the app adds its claim to whichever one the reader picks.
+function plansFrom(env) {
+  const out = []
+  for (const [id, name] of [["monthly", "LEMONSQUEEZY_CHECKOUT_MONTHLY"], ["yearly", "LEMONSQUEEZY_CHECKOUT_YEARLY"], ["lifetime", "LEMONSQUEEZY_CHECKOUT_LIFETIME"]]) {
+    const raw = String(env[name] || "").trim()
+    let u = null
+    try { u = new URL(raw) } catch (e) { u = null }
+    if (u && u.protocol === "https:") out.push({ id, url: u.toString() })
+  }
+  return out
+}
+
+function positiveInt(v) {
+  const n = Number(v)
+  return Number.isSafeInteger(n) && n > 0 ? n : 0
 }
 
 // The Pro sheet's connection row. `status` values it knows: missing, ACTIVE,
@@ -260,6 +306,53 @@ async function handle(req, res, deps) {
     } catch (e) {
       return sendHtml(res, 502, "The connection could not be started.")
     }
+  }
+
+  // Public: what the Buy buttons open. No license, nothing private.
+  if (path === "/plans" && req.method === "GET") {
+    entry.outcome = "plans"
+    return send(res, 200, { ok: true, plans: deps.plans })
+  }
+
+  // Lemon Squeezy, after a purchase. Only a correctly signed request is read;
+  // every signed one gets 200 so it isn't retried, whether or not it was for
+  // us. The key is never logged.
+  if (path === "/webhooks/lemonsqueezy" && req.method === "POST") {
+    if (!deps.webhookSecret) {
+      entry.outcome = "webhook-off"
+      return send(res, 503, { ok: false, error: "webhooks are not set up" })
+    }
+    let raw
+    try { raw = await readRaw(req, 256 * 1024) } catch (e) { return send(res, 413, { ok: false, error: "too large" }) }
+    if (!signedBy(deps.webhookSecret, raw, req.headers["x-signature"])) {
+      entry.outcome = "webhook-bad-signature"
+      return send(res, 401, { ok: false, error: "signature" })
+    }
+    let body
+    try { body = JSON.parse(raw.toString("utf8")) } catch (e) { return send(res, 400, { ok: false, error: "bad json" }) }
+    const meta = body && typeof body.meta === "object" && body.meta ? body.meta : {}
+    const event = String(meta.event_name || "").slice(0, 60)
+    entry.outcome = "webhook:" + (event || "unknown")
+    if (event === "license_key_created") {
+      const a = body.data && body.data.attributes && typeof body.data.attributes === "object" ? body.data.attributes : {}
+      const claim = meta.custom_data && typeof meta.custom_data === "object" ? meta.custom_data.claim : ""
+      if (deps.storeId && positiveInt(a.store_id) === deps.storeId && isClaim(claim) && typeof a.key === "string") {
+        if (deps.claims.hold(claim, a.key)) entry.outcome = "webhook:held"
+      } else {
+        entry.outcome = "webhook:ignored"
+      }
+    }
+    return send(res, 200, { ok: true })
+  }
+
+  // Public: the app collecting the key it bought. The claim travels in a
+  // header, not the URL, so it stays out of proxy logs.
+  if (path === "/claim" && req.method === "GET") {
+    const claim = String(req.headers["x-inkwell-claim"] || "")
+    if (!isClaim(claim)) return send(res, 400, { ok: false, error: "bad claim" })
+    const key = deps.claims.take(claim)
+    entry.outcome = key ? "claim-taken" : "claim-pending"
+    return key ? send(res, 200, { ok: true, key }) : send(res, 404, { ok: false, pending: true })
   }
 
   // Refuse a repeated guess before spending anything on it.
@@ -412,9 +505,19 @@ function createServer(opts) {
     }
   }
 
+  const storeId = positiveInt(env.LEMONSQUEEZY_STORE_ID)
+  const webhookSecret = opts.webhookSecret !== undefined ? opts.webhookSecret : String(env.LEMONSQUEEZY_WEBHOOK_SECRET || "")
+  if (!opts.licenses && storeId && !webhookSecret) {
+    process.stderr.write("inkwell-desks: LEMONSQUEEZY_WEBHOOK_SECRET is not set; bought keys won't reach the app on their own (readers can still paste them).\n")
+  }
+
   const deps = {
     env,
     secret,
+    storeId,
+    webhookSecret,
+    plans: opts.plans || plansFrom(env),
+    claims: opts.claims || createClaims({ file: String(env.INKWELL_CLAIMS_FILE || "") }),
     audit: opts.audit || (String(env.INKWELL_AUDIT || "") === "0" ? silent : createAudit({ file: env.INKWELL_AUDIT_FILE })),
     composio: opts.composio || createComposio({ env }),
     licenses,

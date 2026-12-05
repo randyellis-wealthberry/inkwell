@@ -4,7 +4,10 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
+import { createHmac } from "node:crypto"
+
 import { createServer, classify, toolkitSlug, clientIp } from "../index.js"
+import { create as createClaims } from "../lib/claims.js"
 import { create as createLicenses, fromEnv } from "../lib/licenses.js"
 import { createLimiter, createAuthGuard } from "../lib/ratelimit.js"
 
@@ -36,7 +39,10 @@ async function up(composio, opts) {
     authGuard: opts.authGuard,
     audit: opts.audit || { write: (e) => entries.push(e) },
     signing: opts.signing || "test-signing-secret",
-    env: opts.env || {}
+    env: opts.env || {},
+    webhookSecret: opts.webhookSecret,
+    plans: opts.plans,
+    claims: opts.claims
   })
   await new Promise(r => server.listen(0, "127.0.0.1", r))
   const base = "http://127.0.0.1:" + server.address().port
@@ -393,6 +399,92 @@ test("/license tells the app the plan, and nothing about the customer", async ()
   try {
     assert.deepEqual(await (await get(hand.base, "/license", "key-one")).json(), { ok: true, plan: "comp", major: null }, "a hand-made key is a comp")
   } finally { await hand.close() }
+})
+
+// A license_key_created webhook, shaped like Lemon Squeezy's: the license
+// key object in data.attributes, the checkout's custom data in meta.
+function webhook(over) {
+  over = over || {}
+  return JSON.stringify({
+    meta: { event_name: over.event || "license_key_created", custom_data: over.custom !== undefined ? over.custom : { claim: CLAIM } },
+    data: { type: "license-keys", id: "1", attributes: { store_id: over.store !== undefined ? over.store : 4242, customer_id: 6, key: over.key || "bought-key-uuid", status: "inactive" } }
+  })
+}
+const CLAIM = "c".repeat(43)
+const HOOK_SECRET = "hook-secret"
+const sign = (body, secret) => createHmac("sha256", secret || HOOK_SECRET).update(body).digest("hex")
+const hook = (base, body, sig) => fetch(base + "/webhooks/lemonsqueezy", {
+  method: "POST", headers: { "content-type": "application/json", "x-signature": sig }, body
+})
+const claim = (base, c) => fetch(base + "/claim", { headers: { "x-inkwell-claim": c } })
+
+test("a signed purchase webhook holds the key, and the app collects it once with its claim", async () => {
+  const s = await up(fake(), { webhookSecret: HOOK_SECRET, env: { LEMONSQUEEZY_STORE_ID: "4242" }, claims: createClaims() })
+  try {
+    assert.equal((await claim(s.base, CLAIM)).status, 404, "pending before the purchase")
+    const body = webhook()
+    const r = await hook(s.base, body, sign(body))
+    assert.equal(r.status, 200)
+    const got = await claim(s.base, CLAIM)
+    assert.equal(got.status, 200)
+    assert.deepEqual(await got.json(), { ok: true, key: "bought-key-uuid" })
+    assert.equal((await claim(s.base, CLAIM)).status, 404, "only once")
+    assert.ok(!JSON.stringify(s.entries).includes("bought-key-uuid"), "the key is never in the audit log")
+    assert.ok(s.entries.some(e => e.outcome === "webhook:held"))
+  } finally { await s.close() }
+})
+
+test("an unsigned or wrongly signed webhook is refused and holds nothing", async () => {
+  const s = await up(fake(), { webhookSecret: HOOK_SECRET, env: { LEMONSQUEEZY_STORE_ID: "4242" }, claims: createClaims() })
+  try {
+    const body = webhook()
+    assert.equal((await hook(s.base, body, "")).status, 401)
+    assert.equal((await hook(s.base, body, sign(body, "other-secret"))).status, 401)
+    assert.equal((await hook(s.base, body, "zz-not-hex")).status, 401)
+    assert.equal((await hook(s.base, body, sign(body).slice(0, 10))).status, 401, "a short signature")
+    const tampered = webhook({ key: "attacker-key" })
+    assert.equal((await hook(s.base, tampered, sign(body))).status, 401, "a signature for another body")
+    assert.equal((await claim(s.base, CLAIM)).status, 404)
+  } finally { await s.close() }
+})
+
+test("a webhook for another store, another event or with no claim is answered but ignored", async () => {
+  const s = await up(fake(), { webhookSecret: HOOK_SECRET, env: { LEMONSQUEEZY_STORE_ID: "4242" }, claims: createClaims() })
+  try {
+    for (const body of [webhook({ store: 999 }), webhook({ event: "order_created" }), webhook({ custom: null }), webhook({ custom: { claim: "short" } })]) {
+      assert.equal((await hook(s.base, body, sign(body))).status, 200)
+    }
+    assert.equal((await claim(s.base, CLAIM)).status, 404)
+  } finally { await s.close() }
+})
+
+test("without a signing secret the webhook is off", async () => {
+  const s = await up(fake(), { webhookSecret: "", claims: createClaims() })
+  try {
+    const body = webhook()
+    assert.equal((await hook(s.base, body, sign(body))).status, 503)
+  } finally { await s.close() }
+})
+
+test("a malformed claim is a 400, and /claim needs no license", async () => {
+  const s = await up(fake(), { claims: createClaims() })
+  try {
+    assert.equal((await claim(s.base, "nope")).status, 400)
+    assert.equal((await fetch(s.base + "/claim")).status, 400)
+    assert.equal((await claim(s.base, CLAIM)).status, 404)
+  } finally { await s.close() }
+})
+
+test("/plans lists only https checkout links, with no license", async () => {
+  const s = await up(fake(), { env: {
+    LEMONSQUEEZY_CHECKOUT_MONTHLY: "https://inkwell.lemonsqueezy.com/checkout/buy/aaa",
+    LEMONSQUEEZY_CHECKOUT_YEARLY: "http://inkwell.lemonsqueezy.com/checkout/buy/bbb",
+    LEMONSQUEEZY_CHECKOUT_LIFETIME: "not a url"
+  } })
+  try {
+    const body = await (await fetch(s.base + "/plans")).json()
+    assert.deepEqual(body, { ok: true, plans: [{ id: "monthly", url: "https://inkwell.lemonsqueezy.com/checkout/buy/aaa" }] })
+  } finally { await s.close() }
 })
 
 test("a name from Object.prototype is not a desk or a toolkit", async () => {
