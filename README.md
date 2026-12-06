@@ -158,6 +158,7 @@ the menu bar app.
 | `inkwell-daily publish [--dry-run]` | Put the newest edition on claude.ai |
 | `inkwell-daily web` | The claude.ai link |
 | `inkwell-daily config` | Where the settings file is, and what's in it |
+| `inkwell-daily location [place\|--clear]` | Where the weather is for: pin any town (`location "Hobbs, New Mexico"`), or `--clear` to let the machine choose |
 | `inkwell-daily sources` | The plugin sources that will report |
 
 ## Settings
@@ -189,7 +190,7 @@ the menu bar app.
 | `theme` | `auto` | `auto` (follows your Mac's light or dark), or an unlocked theme (`firstlight`, `sunday`, `nocturne`, `sepia`, `gilt`, `century`) |
 | `font` | `inkwell` | A free Google Font pairing: `inkwell`, `broadsheet`, `gazette`, `modern`, `bodoni`, `weekend`, `literary` |
 | `repos` | `[]` | Extra git repositories for the repo desk. Every repo an agent session ran in that week is included anyway |
-| `latitude`, `longitude`, `place` | not set | Where the weather is for. Without them, wttr.in guesses from your IP address |
+| `latitude`, `longitude`, `place` | not set | Where the weather is for. Without them the paper takes your IP address when its timezone matches your Mac's (a VPN doesn't), and otherwise the city your timezone is named for. `inkwell-daily location "Hobbs, New Mexico"` pins any town |
 | `units` | `auto` | `metric`, `imperial`, or `auto` from your locale |
 
 Only commits under each repo's own `git config user.email` count as yours.

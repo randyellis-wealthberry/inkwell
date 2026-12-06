@@ -646,6 +646,43 @@ function install(opt, cfg) {
   }
 }
 
+// `location` says where the weather is for. With a place, it pins one — any
+// town, not just the city its timezone is named for — and with `--clear` it
+// hands the choice back to the machine.
+function locationCommand(opt, cfg) {
+  const file = P.configFile()
+  const saved = () => readJson(file) || {}
+  const write = values => {
+    privately(DATA)
+    fs.mkdirSync(DATA, { recursive: true })
+    writeAtomic(file, JSON.stringify(Object.assign({}, P.DEFAULTS, values), null, 2) + "\n")
+  }
+  if (opt.clear) {
+    const values = saved()
+    delete values.latitude
+    delete values.longitude
+    delete values.place
+    write(values)
+    process.stdout.write("Weather location handed back to the machine: the next edition follows its IP address when that agrees with its timezone, else the zone's own city.\n")
+    return
+  }
+  const want = opt._.join(" ").trim()
+  if (!want) {
+    const pinned = cfg.latitude !== null && cfg.latitude !== undefined && cfg.longitude !== null && cfg.longitude !== undefined
+    if (pinned) process.stdout.write("Weather location: " + (cfg.place || "a pinned place") + " (" + cfg.latitude + ", " + cfg.longitude + ")\n")
+    else process.stdout.write("Weather location: automatic — your IP address when its zone matches " + (C.systemZone() || "the machine's timezone") + ", else " + (C.zonePlace(C.systemZone()) || "the zone's city") + "\n")
+    process.stdout.write('Set it with `inkwell-daily location "Hobbs, New Mexico"`, or unpin it with `location --clear`.\n')
+    return
+  }
+  const hit = C.geocodePlace(want)
+  if (!hit) {
+    process.stderr.write('Couldn\'t find a place called "' + want + '". Check the spelling, or the connection, and try a town with its region: `inkwell-daily location "Hobbs, New Mexico"`.\n')
+    process.exit(1)
+  }
+  write(Object.assign(saved(), { latitude: hit.latitude, longitude: hit.longitude, place: hit.place }))
+  process.stdout.write("Weather location set to " + hit.place + " (" + hit.latitude.toFixed(2) + ", " + hit.longitude.toFixed(2) + ").\n")
+}
+
 function uninstall() {
   if (process.platform === "darwin") {
     const plist = P.launchdPath()
@@ -751,6 +788,7 @@ async function main() {
     case "uninstall": uninstall(); break
     case "pro": proCommand(opt, cfg); break
     case "config": process.stdout.write(P.configFile() + "\n" + JSON.stringify(redact(cfg), null, 2) + "\n"); break
+    case "location": locationCommand(opt, cfg); break
     default: usage()
   }
 }
