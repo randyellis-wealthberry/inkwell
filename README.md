@@ -12,7 +12,7 @@ Inkwell is the desktop port of the [Omarchy plugin](https://github.com/wealthber
 - **Your week in agents.** Prompts typed per day for the last seven days.
 - **The usage line.** A 14-day line of tokens — or prompts when there are no tokens — with a forecast for tomorrow and a plain-language blurb.
 - **Your inkwell habit.** A five-week ledger of the mornings you opened the paper, with the run, the best run, and the month's count. Opening an edition with `inkwell-daily open` marks the morning; the next edition shows it.
-- **The perks.** Milestone themes unlocked by the mornings you've opened the paper: First Light at 3, Sunday Paper at 7, Nocturne at 14, Sepia at 30, Gilt at 60, Century at 100. Themes stay unlocked; Auto-advance uses your newest earned theme, and Auto follows your Mac's light or dark.
+- **The perks.** Milestone themes unlocked by the mornings you've opened the paper: First Light at 3, Sunday Paper at 7, Nocturne at 14, Sepia at 30, Gilt at 60, Century at 100. Themes stay unlocked once earned; Auto follows your Mac's light or dark, and any theme you've earned can be chosen.
 - **The Pro preview.** Until Inkwell Pro is on, the paper carries one “The Pro desks” standing feature after the front: a banner in a dotted outline that names the five desks (Gmail, Slack, Notion, Google Calendar and Basecamp), shows a blurred example of the Mail Bag and the City Desk as they would print (made-up mail and messages, marked as an example), and has a **Buy a Pro key** button that opens the menu bar app's Pro window (`inkwell-daily://desks`). On the published web copy the button is plain text.
 - **The model desk.** Yesterday's models and the month to date, ranked by tokens, with a price: OpenCode's own cost where it records one, otherwise estimated at published list prices. It reads Claude Code and Codex token counts, and OpenCode's own model, token and cost records. Any model and provider can appear.
 - **The integration library.** With Inkwell Pro installed, the paper carries an **Integrations** button beside **All editions**. It opens a card library of the 25 most popular Composio integrations, each marked **Enabled** or **Not enabled**, with a link back to the paper.
@@ -151,7 +151,7 @@ the menu bar app.
 | `inkwell-daily open [YYYY-MM-DD]` | Read the newest edition, or that day's, in your browser |
 | `inkwell-daily index` | Every edition |
 | `inkwell-daily status` | `{"latest":…,"unread":…,"run":…,"checkedToday":…,"web":…}` |
-| `inkwell-daily theme [id]` | The milestone themes you've unlocked; set one, `auto`, or `milestone` for auto-advance |
+| `inkwell-daily theme [id]` | The themes you've unlocked; set one, or `auto` to follow the Mac's light or dark |
 | `inkwell-daily font [id]` | List or set the paper's Google Font pairing |
 | `inkwell-daily style [id]` | List the paper's looks, or set one: `table`, `sky`, `space`, `nomad`, `overlook`, `tropical`, `flat` |
 | `inkwell-daily trend [--days N] [--date D] [--json]` | Tokens and prompts per day, with a forecast |
@@ -170,7 +170,7 @@ the menu bar app.
   "notify": true,
   "prose": false,
   "web": false,
-  "theme": "milestone",
+  "theme": "auto",
   "font": "inkwell",
   "repos": ["~/code/my-app"],
   "latitude": 51.51,
@@ -186,7 +186,7 @@ the menu bar app.
 | `notify` | `true` | A notification when the paper arrives |
 | `prose` | `false` | Asks Claude Code (`claude -p`, no tools) to rewrite the headlines from the facts. Numbers it adds that aren't in the facts are dropped |
 | `web` | `false` | Publishes each edition to one private claude.ai link |
-| `theme` | `milestone` | `milestone` (auto-advance to the newest earned theme), `auto`, or an unlocked milestone theme (`firstlight`, `sunday`, `nocturne`, `sepia`, `gilt`, `century`) |
+| `theme` | `auto` | `auto` (follows your Mac's light or dark), or an unlocked theme (`firstlight`, `sunday`, `nocturne`, `sepia`, `gilt`, `century`) |
 | `font` | `inkwell` | A free Google Font pairing: `inkwell`, `broadsheet`, `gazette`, `modern`, `bodoni`, `weekend`, `literary` |
 | `repos` | `[]` | Extra git repositories for the repo desk. Every repo an agent session ran in that week is included anyway |
 | `latitude`, `longitude`, `place` | not set | Where the weather is for. Without them, wttr.in guesses from your IP address |

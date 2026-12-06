@@ -10,7 +10,6 @@ struct InkwellTheme: Identifiable, Sendable, Hashable {
     let name: String
 
     static let all: [InkwellTheme] = [
-        .init(id: "milestone", name: "Auto-advance"),
         .init(id: "auto", name: "Auto"),
         .init(id: "firstlight", name: "First Light"),
         .init(id: "sunday", name: "Sunday Paper"),
@@ -70,7 +69,7 @@ final class InkwellModel {
 
     var hour = 5
     var notify = true
-    var theme = "milestone"
+    var theme = "auto"
     var font = "inkwell"
     var isApplying = false
     /// What the Paper window is previewing; it equals theme and font until
@@ -79,7 +78,7 @@ final class InkwellModel {
     /// Grain and creases over the paper, from config.json's "texture".
     var grain = false
     var creases = false
-    var draftTheme = "milestone"
+    var draftTheme = "auto"
     var draftFont = "inkwell"
     var draftLook = "table"
     var desk = DeskSettings()
@@ -175,7 +174,8 @@ final class InkwellModel {
         // pick on screen; reading it now would snap the picker back.
         if !isCommitting {
             if let value = config["theme"] as? String, !value.isEmpty {
-                theme = value
+                // "milestone" was the old auto-advance setting; Auto replaces it.
+                theme = ["milestone", "earned", "advance", "autoadvance"].contains(value.lowercased()) ? "auto" : value
             }
             if let value = config["font"] as? String, !value.isEmpty {
                 font = value

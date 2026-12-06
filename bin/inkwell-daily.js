@@ -430,7 +430,7 @@ function markRead(key) {
 
 // ---- perks -----------------------------------------------------------------------------
 
-// `theme` with no id lists the milestone themes and where the next one sits.
+// `theme` with no id lists the earned themes and where the next one sits.
 // With an id, it sets the paper's theme if the habit has earned it.
 // `restyle [--date D]`: the newest (or that) edition, and the bound volume,
 // in today's theme and font, in place. Settings calls it after a theme or
@@ -479,11 +479,6 @@ function themeCommand(opt, cfg) {
   }
   if (want) {
     const key = String(want).toLowerCase()
-    if (["milestone", "earned", "advance", "auto-advance"].includes(key)) {
-      saveTheme("milestone")
-      process.stdout.write("Theme set to auto-advance. The next edition will use your newest earned theme.\n")
-      return
-    }
     if (key === "auto") {
       saveTheme("auto")
       process.stdout.write("Theme set to Auto. The next edition will follow your Mac's light or dark.\n")
@@ -491,7 +486,7 @@ function themeCommand(opt, cfg) {
     }
     const t = Themes.byId(want)
     if (!t) {
-      process.stderr.write('No theme "' + want + '". Try: ' + Themes.THEMES.map(x => x.id).join(", ") + ", auto or milestone.\n")
+      process.stderr.write('No theme "' + want + '". Try: ' + Themes.THEMES.map(x => x.id).join(", ") + ", or auto.\n")
       process.exit(2)
     }
     if (t.at > mornings) {
@@ -508,7 +503,7 @@ function themeCommand(opt, cfg) {
     process.stdout.write(JSON.stringify({ theme: cfg.theme, mode: picked.mode, active: picked.id, activeName: picked.name, mornings: mornings, themes: list }, null, 2) + "\n")
     return
   }
-  const label = picked.mode === "milestone" ? "auto-advance" : picked.mode === "auto" ? "auto" : "chosen"
+  const label = picked.mode === "auto" ? "auto" : "chosen"
   process.stdout.write("Mode: " + label + " · using " + picked.name + "\n\n")
   const pad = (s, n) => String(s) + " ".repeat(Math.max(0, n - String(s).length))
   for (const t of list) {
@@ -517,7 +512,6 @@ function themeCommand(opt, cfg) {
     process.stdout.write(pad(t.id, 12) + pad(t.name, 16) + pad(when, 13) + state + "\n")
   }
   if (p.next) process.stdout.write("\nNext: " + p.next.name + " at " + p.next.at + " mornings (" + p.next.remaining + " to go).\n")
-  if (picked.mode === "milestone") process.stdout.write("\nAuto-advance is on: the paper uses the newest theme you've earned. Set a theme to override, or `inkwell-daily theme auto`.\n")
 }
 
 // `font` lists the free Google Font pairings; with an id it sets the next
