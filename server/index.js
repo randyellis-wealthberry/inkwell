@@ -28,6 +28,7 @@ import { mint, read } from "./lib/tokens.js"
 import { createLimiter, createAuthGuard } from "./lib/ratelimit.js"
 import { createAudit, silent } from "./lib/audit.js"
 import { create as createClaims, isClaim } from "./lib/claims.js"
+import { createDemoClient, route as routeDemo, demoUsers, withDemoLicenses } from "./lib/demo.js"
 
 function today() { return new Date().toISOString().slice(0, 10) }
 
@@ -196,7 +197,7 @@ async function status(deps, who, toolkit) {
     const isConnected = connected.has(slug)
     return { ok: true, connected: isConnected, status: isConnected ? "ACTIVE" : "missing" }
   } catch (e) {
-    // The sheet shows this in red; a 500 would only read as "Proxy unreachable".
+    // The sheet shows this in red with its own message; a 500 would lose it.
     return { ok: true, connected: false, status: "error", error: String(e && e.message || e).slice(0, 300) }
   }
 }
@@ -520,7 +521,8 @@ async function handle(req, res, deps) {
 function createServer(opts) {
   opts = opts || {}
   const env = opts.env || process.env
-  const licenses = opts.licenses || entitlementsFromEnv(env)
+  // Demo keys (INKWELL_DEMO_LICENSES) are licenses whose desks are made up.
+  const licenses = opts.licenses || entitlementsFromEnv(withDemoLicenses(env))
   const signing = opts.signing || String(env.INKWELL_SIGNING_SECRET || "")
   if (!signing && !opts.licenses) {
     if (String(env.NODE_ENV || "") === "production") throw new Error("INKWELL_SIGNING_SECRET is required in production")
@@ -556,7 +558,7 @@ function createServer(opts) {
     upgradeDiscount: opts.upgradeDiscount !== undefined ? opts.upgradeDiscount : String(env.LEMONSQUEEZY_UPGRADE_DISCOUNT || "").trim().slice(0, 64),
     claims: opts.claims || createClaims({ file: String(env.INKWELL_CLAIMS_FILE || "") }),
     audit: opts.audit || (String(env.INKWELL_AUDIT || "") === "0" ? silent : createAudit({ file: env.INKWELL_AUDIT_FILE })),
-    composio: opts.composio || createComposio({ env }),
+    composio: routeDemo(opts.composio || createComposio({ env }), opts.demo || createDemoClient(), demoUsers(env)),
     licenses,
     limiter: opts.limiter || createLimiter({
       limit: Number(env.INKWELL_RATE_LIMIT) || 60,

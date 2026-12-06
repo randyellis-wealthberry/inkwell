@@ -137,6 +137,10 @@ That ten minutes is the point. A session is cheap to recreate and carries the us
 
 Each license gets `INKWELL_RATE_LIMIT` calls an hour (default 60) and `INKWELL_MAX_IN_FLIGHT` desk calls open at once (default 2). Over budget, the answer is `429` with a `Retry-After`. The buckets are in memory, so with several instances a license gets one budget per instance — approximate rather than wrong at this scale, and the first thing to move to a shared store if it grows.
 
+### Demo keys
+
+A key in `INKWELL_DEMO_LICENSES` (comma separated) is a comp license whose five desks are always connected and always full of made-up mail, Slack messages, Notion pages, calendar events and Basecamp to-dos (`lib/demo.js`). Its requests never reach Composio: every Composio call for a demo user goes to a stand-in client, which answers each desk's one tool with raw output in the toolkit's shape, so the real shaping in `lib/desks.js` still runs. Times come from the edition's dates, so any day prints a full paper. Generate demo keys with `node scripts/new-license.mjs`; the placeholder rules apply to them as to any key.
+
 ### Purchased keys (Lemon Squeezy)
 
 `lib/entitlements.js` sits in front of `lib/licenses.js`. A key on the hand-made list is a **comp** license: good for every version, with the same `ink_<24 hex>` user it always had. Any other key is checked against Lemon Squeezy's License API (`POST /v1/licenses/validate`) and judged by its variant:
