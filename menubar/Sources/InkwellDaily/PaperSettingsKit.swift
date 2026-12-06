@@ -1,9 +1,9 @@
 import SwiftUI
 
-// The settings windows, set as clippings on the paste desk ("The Paste-up").
-// The same newsprint, ink and type as the front-page panel (Paper and
-// PaperType live in InkwellPanel.swift); a section is its own lifted paper
-// block on the light paste desk, and the rows keep the system's switches,
+// The settings windows, set as flat clippings on the paste desk. The same
+// newsprint, ink and type as the front-page panel (Paper and PaperType live
+// in InkwellPanel.swift); a section is its own paper block on the light paste
+// desk, ruled rather than lifted, and the rows keep the system's switches,
 // pickers and fields so the settings still behave like settings. Both windows
 // are print in light and dark appearance alike, so their roots force the
 // light scheme and their windows the light (aqua) appearance.
@@ -12,7 +12,7 @@ import SwiftUI
 
 extension Paper {
     /// The paste desk: the paper's own pressed tone, so the whole window is
-    /// light print and the clippings lift off it on shadow alone.
+    /// light print and each flat section sits on it inside a hairline rule.
     static let desk = pressed
     /// A quieter label for the desk, should one ever be printed there:
     /// 4.7:1 on the desk.
@@ -22,19 +22,6 @@ extension Paper {
     /// A form box's outline: 3.2:1 on the paper, 3.6:1 on the field, so the
     /// box reads as an input (a hairline rule is only 2.3:1).
     static let fieldRule = Color(red: 0x8A / 255, green: 0x85 / 255, blue: 0x77 / 255) // #8a8577
-    /// The lift shadows of a clipping (MASTER.md, "Elevation"): soft, so they
-    /// read as paper thickness on the light desk, never as a drop shadow.
-    static let lift = Color.black.opacity(0.20)
-    static let liftSoft = Color.black.opacity(0.10)
-}
-
-/// How a clip lies on the desk: a whisker off square, never more.
-enum ClipTilt {
-    case none
-    case left    // −0.3°
-    case right   // +0.3°
-    /// The masthead clip, a touch further off square than the sections.
-    case masthead  // −0.35°
 }
 
 // MARK: - The desk
@@ -68,7 +55,7 @@ struct PasteMasthead: View {
     var stamp = false
 
     var body: some View {
-        DeskClip(title: "", tilt: .masthead) {
+        DeskClip(title: "") {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Inkwell")
                     .font(PaperType.plate(40))
@@ -123,14 +110,15 @@ struct DoubleRule: View {
 struct RubberStamp: View {
     let text: String
     var small = false
+    var large = false
     var angle: Double = -2.5
 
     var body: some View {
         Text(text)
-            .font(PaperType.mono(small ? 7.5 : 9, weight: .bold))
+            .font(PaperType.mono(small ? 7.5 : (large ? 12 : 9), weight: .bold))
             .tracking(1.4)
             .foregroundStyle(Paper.stamp)
-            .padding(.horizontal, small ? 5 : 7)
+            .padding(.horizontal, small ? 5 : (large ? 8 : 7))
             .padding(.vertical, small ? 3 : 4)
             .overlay(Rectangle().strokeBorder(Paper.stamp, lineWidth: small ? 1 : 1.5))
             .rotationEffect(.degrees(angle))
@@ -141,7 +129,6 @@ struct RubberStamp: View {
 /// kicker over a hairline, its rows inside, an optional italic note under.
 struct DeskClip<Content: View>: View {
     let title: String
-    var tilt: ClipTilt = .none
     var footer: String? = nil
     @ViewBuilder var content: () -> Content
 
@@ -171,22 +158,14 @@ struct DeskClip<Content: View>: View {
         .padding(.bottom, 13)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
                 .fill(Paper.ground)
-                .shadow(color: Paper.lift, radius: 8, x: 0, y: 3)
-                .shadow(color: Paper.liftSoft, radius: 2, x: 0, y: 1)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .strokeBorder(Paper.rule.opacity(0.5), lineWidth: 1)
+                )
         )
-        .rotationEffect(.degrees(angle))
         .accessibilityElement(children: .contain)
-    }
-
-    private var angle: Double {
-        switch tilt {
-        case .none: return 0
-        case .left: return -0.3
-        case .right: return 0.3
-        case .masthead: return -0.35
-        }
     }
 }
 
@@ -453,7 +432,7 @@ struct PaperNotice: View {
     let text: String
 
     var body: some View {
-        DeskClip(title: "Notice", tilt: .right) {
+        DeskClip(title: "Notice") {
             Text(text)
                 .font(PaperType.serif(12))
                 .foregroundStyle(Paper.stamp)

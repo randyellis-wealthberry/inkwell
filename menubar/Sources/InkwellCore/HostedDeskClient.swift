@@ -20,12 +20,20 @@ public struct HostedDeskStatus: Equatable, Sendable {
         switch status {
         case "missing": return "Not connected"
         case "INITIATED", "PENDING", "pending": return "Waiting for \(product)…"
-        case "error": return "Proxy unreachable"
+        case "busy": return "Service busy"
+        case "unreachable": return "Can't reach the service"
+        case "failed", "error": return "Couldn't check"
         case "expired": return "Subscription ended"
         case "license": return "Key not accepted"
         case "unavailable": return "License check unavailable"
         default: return status.isEmpty ? "Not connected" : status
         }
+    }
+
+    /// A transient check failure: retrying the status is the fix, not a new
+    /// sign-in. A server-reported desk error ("error") may need a reconnect.
+    public var canRetry: Bool {
+        status == "busy" || status == "unreachable" || status == "failed"
     }
 }
 
@@ -84,15 +92,26 @@ public struct HostedDeskClient: Sendable {
             if let refusal = Self.refusal(code: code, data: data) {
                 return HostedDeskStatus(connected: false, status: refusal.status, error: refusal.message)
             }
-            guard code == 200 else {
-                return HostedDeskStatus(connected: false, status: "error", error: "The hosted desk answered with an error.")
-            }
             let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+            if code == 429 {
+                // The service allows only a couple of checks in flight per
+                // license, and a fixed number each hour. This one was
+                // refused, not broken.
+                let why = json["error"] as? String ?? ""
+                let note = why == "rate limited"
+                    ? "The desks service has had too many checks. Try again later."
+                    : "The desks service is busy. Try again in a moment."
+                return HostedDeskStatus(connected: false, status: "busy", error: note)
+            }
+            guard code == 200 else {
+                let said = (json["error"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                return HostedDeskStatus(connected: false, status: "failed", error: said ?? "The desks service couldn't check this desk.")
+            }
             let connected = json["connected"] as? Bool ?? false
             let status = json["status"] as? String ?? (connected ? "ACTIVE" : "unknown")
             return HostedDeskStatus(connected: connected, status: status, error: json["error"] as? String)
         } catch {
-            return HostedDeskStatus(connected: false, status: "error", error: error.localizedDescription)
+            return HostedDeskStatus(connected: false, status: "unreachable", error: "The desks service couldn't be reached.")
         }
     }
 

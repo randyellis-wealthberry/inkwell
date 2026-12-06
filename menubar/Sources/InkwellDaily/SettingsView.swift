@@ -3,9 +3,9 @@ import Foundation
 import InkwellCore
 import SwiftUI
 
-// The settings, set as clippings on the paste desk (see PaperSettingsKit).
-// The sections keep the order the settings have always had; every control
-// applies at once, as before.
+// The settings, set as clippings on the paste desk (see PaperSettingsKit),
+// with a sidebar that turns to one page at a time. Pro's plan, licence and
+// integrations live here too: one window, one list down the left.
 
 struct SettingsView: View {
     let model: InkwellModel
@@ -38,63 +38,63 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        PasteDesk {
-            PasteMasthead(kicker: "Settings", stamp: model.pro.isPro)
-            planClip
-            morningClip
-            paperClip
-            headlinesClip
-            if model.headlines.enabled {
-                imageClip
+        // A fixed window with its own rail: no split-view toolbar and no
+        // sidebar toggle, so the titlebar keeps only the close button (AHIG
+        // for a settings window).
+        HStack(spacing: 0) {
+            List(SettingsPage.allCases, selection: selection) { page in
+                Label(page.title, systemImage: page.icon)
+                    .tag(page)
             }
-            generalClip
-            commandClip
-            filesClip
-            if let error = model.lastError {
-                PaperNotice(text: error)
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .background(Paper.desk)
+            .frame(width: 200)
+
+            Rectangle().fill(Paper.rule).frame(width: 1)
+
+            PasteDesk {
+                PasteMasthead(kicker: model.settingsPage.kicker, stamp: model.pro.isPro)
+                pageBody
+                if let error = model.lastError {
+                    PaperNotice(text: error)
+                }
             }
         }
-        .frame(width: 560)
+        .environment(\.colorScheme, .light)
+        .frame(width: 840, height: 720)
         .onAppear {
             model.headshotCount = InkwellPaths.headshotCount()
             model.refreshThemeLocks()
         }
     }
 
-    // MARK: Plan
+    private var selection: Binding<SettingsPage?> {
+        Binding(get: { model.settingsPage }, set: { if let page = $0 { model.settingsPage = page } })
+    }
 
-    private var planClip: some View {
-        DeskClip(title: "Plan", tilt: .right, footer: model.pro.detail) {
-            PaperRow(label: "Plan") {
-                HStack(spacing: 8) {
-                    if model.pro.isPro {
-                        PaperStamp(text: "PRO").help(model.pro.planLabel)
-                    }
-                    Text(model.pro.planLabel)
-                        .font(PaperType.serif(12))
-                        .foregroundStyle(Paper.inkFaint)
-                    if model.pro == .checking {
-                        ProgressView().controlSize(.small)
-                    }
-                }
-            }
-            .accessibilityElement(children: .combine)
-            HStack(spacing: 6) {
-                Button {
-                    model.onDeskAction?(nil)
-                } label: {
-                    LeaderLabel(title: model.pro == .free ? "Add a license key…" : "Manage Inkwell Pro…", key: "›")
-                }
-                .buttonStyle(LeaderButtonStyle())
-                .accessibilityLabel(model.pro == .free ? "Add a license key" : "Manage Inkwell Pro")
-            }
+    @ViewBuilder
+    private var pageBody: some View {
+        switch model.settingsPage {
+        case .general:
+            morningClip
+            generalClip
+            commandClip
+            filesClip
+        case .appearance:
+            appearanceClip
+        case .headlines:
+            headlinesClip
+            if model.headlines.enabled { imageClip }
+        case .pro:
+            ProSettingsPage(model: model)
         }
     }
 
     // MARK: Morning
 
     private var morningClip: some View {
-        DeskClip(title: "Morning", tilt: .left) {
+        DeskClip(title: "Morning") {
             PaperRow(label: "Set the paper at", leader: true) {
                 PaperChoice(value: String(format: "%d:00", model.hour), accessibility: "Set the paper at") {
                     Picker("Set the paper at", selection: Binding(get: { model.hour }, set: { model.setHour($0) })) {
@@ -104,19 +104,19 @@ struct SettingsView: View {
                     }
                 }
             }
-        }
-    }
 
-    // MARK: Paper
-
-    private var paperClip: some View {
-        DeskClip(title: "Paper", tilt: .right, footer: textureFooter) {
             PaperRow(label: "Notify when the paper arrives") {
                 Toggle("Notify when the paper arrives", isOn: Binding(get: { model.notify }, set: { model.setNotify($0) }))
                     .toggleStyle(PaperToggleStyle())
                     .labelsHidden()
             }
+        }
+    }
 
+    // MARK: Appearance
+
+    private var appearanceClip: some View {
+        DeskClip(title: "Paper", footer: textureFooter) {
             PaperRow(label: "Theme", leader: true) {
                 PaperChoice(value: themeName, accessibility: "Theme", disabled: model.isBuilding) {
                     Picker("Theme", selection: Binding(get: { model.theme }, set: { model.setTheme($0) })) {
@@ -207,7 +207,7 @@ struct SettingsView: View {
     // MARK: Make headlines
 
     private var headlinesClip: some View {
-        DeskClip(title: "Make headlines", tilt: .left, footer: "Inkwell Pro puts a photograph and an inspirational quote under the day's headline.") {
+        DeskClip(title: "Make headlines", footer: "Inkwell Pro puts a photograph and an inspirational quote under the day's headline.") {
             PaperRow(label: "Make headlines") {
                 Toggle("Make headlines", isOn: headline(\.enabled))
                     .toggleStyle(PaperToggleStyle())
@@ -232,7 +232,6 @@ struct SettingsView: View {
         let service = ImageService.find(model.headlines.service)
         return DeskClip(
             title: "Image service",
-            tilt: .right,
             footer: "Recraft makes a fresh photograph each morning from a scene Inkwell picks; the quote is set over it in the paper's own type. If Recraft fails, the paper prints without it."
         ) {
             PaperRow(label: "Image service", leader: true) {
@@ -320,7 +319,7 @@ struct SettingsView: View {
     // MARK: General, command, files
 
     private var generalClip: some View {
-        DeskClip(title: "General", tilt: .left, footer: model.loginItemError) {
+        DeskClip(title: "General", footer: model.loginItemError) {
             PaperRow(label: "Launch at login") {
                 Toggle("Launch at login", isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
                     .toggleStyle(PaperToggleStyle())
@@ -330,7 +329,7 @@ struct SettingsView: View {
     }
 
     private var commandClip: some View {
-        DeskClip(title: "Command", tilt: .right) {
+        DeskClip(title: "Command") {
             if let url = model.cliURL {
                 Text(url.path)
                     .font(PaperType.mono(10))
@@ -356,7 +355,7 @@ struct SettingsView: View {
     }
 
     private var filesClip: some View {
-        DeskClip(title: "The files", tilt: .left) {
+        DeskClip(title: "The files") {
             HStack(spacing: 6) {
                 Button { model.openConfig() } label: {
                     LeaderLabel(title: "Open settings file", key: "")

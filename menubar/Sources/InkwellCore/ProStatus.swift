@@ -47,13 +47,20 @@ public enum ProStatus: Equatable, Sendable {
         }
     }
 
+    /// The plan as the settings window and the menu bar menu say it. A comp
+    /// key reads "Unlocked" there; the Pro window keeps "Complimentary".
+    public var planMenuLabel: String {
+        if case .active(let plan, _) = self, plan == "comp" { return "Unlocked" }
+        return planLabel
+    }
+
     /// The line in the menu bar menu. It opens the Pro window.
     public var menuTitle: String {
         switch self {
         case .free: return "Get Inkwell Pro…"
         case .expired: return "Inkwell Pro · Subscription ended — Renew…"
         case .upgrade: return "Inkwell Pro · Upgrade to keep your integrations…"
-        default: return "Inkwell Pro · " + planLabel
+        default: return "Inkwell Pro · " + planMenuLabel
         }
     }
 

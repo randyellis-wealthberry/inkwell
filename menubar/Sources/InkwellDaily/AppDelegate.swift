@@ -14,9 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             buildNow: { [weak self] in self?.buildNow() },
             openIndex: { [weak self] in self?.openIndex() },
             chooseTheme: { [weak self] in self?.chooseTheme() },
-            openPro: { [weak self] in self?.openPro() },
+            openIntegrations: { [weak self] in self?.openDesk(nil) },
             openSettings: { [weak self] in self?.openSettings() },
-            toggleLaunchAtLogin: { [weak self] in self?.toggleLaunchAtLogin() },
             chooseCLI: { [weak self] in self?.chooseCLI() },
             about: { [weak self] in self?.showAbout() },
             quit: { [weak self] in self?.quit() }
@@ -26,7 +25,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return controller
     }()
     private var settingsWindow: NSWindow?
-    private var proWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -49,7 +47,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.updateStatusItem()
         }
         model.onDeskAction = { [weak self] request in
-            self?.showProSettings(request)
+            self?.openDesk(request)
+        }
+        model.onProAction = { [weak self] in
+            self?.showSettings(.pro)
+        }
+        model.onOpenIntegrations = { [weak self] in
+            guard let self else { return }
+            if self.model.openIntegrations() { self.settingsWindow?.close() }
         }
     }
 
@@ -58,34 +63,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for url in urls {
             if let rating = PortraitRating(url: url) { model.ratePortrait(rating) }
             if let request = ShareRequest(url: url) { model.share(request) }
-            if let request = DeskRequest(url: url) { showProSettings(request) }
-            else if url.scheme == "inkwell-daily", url.host == "desks" { showProSettings(nil) }
+            if let request = DeskRequest(url: url) {
+                openDesk(request)
+            } else if url.scheme == "inkwell-daily", url.host == "desks" {
+                openDesk(nil)
+            } else if url.scheme == "inkwell-daily", url.host == "pro" {
+                showSettings(.pro)
+            }
         }
     }
 
-    private func showProSettings(_ request: DeskRequest?) {
-        if proWindow == nil {
+    /// A desk link lands on the paper's Integrations page, where every app is
+    /// connected. A paper without one (free, or no edition since activating)
+    /// turns to the Pro page of Settings instead.
+    private func openDesk(_ request: DeskRequest?) {
+        if model.openIntegrations(anchor: request?.slug) { return }
+        showSettings(.pro)
+    }
+
+    /// The one Settings window, turned to `page`. Every route into settings —
+    /// the menu, ⌘,, a desk link, the paper's Plan & license — comes here.
+    private func showSettings(_ page: SettingsPage = .general) {
+        model.settingsPage = page
+        if settingsWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 560, height: 640),
+                contentRect: NSRect(x: 0, y: 0, width: 840, height: 720),
                 styleMask: [.titled, .closable],
                 backing: .buffered,
                 defer: false
             )
-            window.title = "Inkwell Pro"
+            window.title = "Inkwell Settings"
             window.isReleasedWhenClosed = false
+            // AHIG: a settings window is fixed. Keep the close button; no
+            // minimize, no zoom, no resize.
+            window.standardWindowButton(.miniaturizeButton)?.isHidden = true
+            window.standardWindowButton(.zoomButton)?.isHidden = true
             // The paste-up: the desk is the paper's pressed tone, running under
-            // the titlebar, so the chrome disappears into the light print.
-            // The masthead carries the name, so the titlebar shows none.
+            // the titlebar, so the chrome goes light and disappears; each flat
+            // section sits on it inside a hairline rule. The masthead carries
+            // the name, so the titlebar shows none.
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
             window.appearance = NSAppearance(named: .aqua)
             window.backgroundColor = NSColor(srgbRed: 0xE8 / 255, green: 0xE2 / 255, blue: 0xD3 / 255, alpha: 1)
+            window.contentView = NSHostingView(rootView: SettingsView(model: model))
             window.center()
-            proWindow = window
+            settingsWindow = window
         }
-        proWindow?.contentView = NSHostingView(rootView: ProSettingsView(model: model, request: request))
         NSApp.activate(ignoringOtherApps: true)
-        proWindow?.makeKeyAndOrderFront(nil)
+        settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
     @objc private func togglePanel() {
@@ -210,42 +236,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 
-    @objc private func toggleLaunchAtLogin() {
-        model.setLaunchAtLogin(!model.launchAtLogin)
-    }
-
     @objc private func chooseCLI() {
         model.chooseCLI()
     }
 
-    @objc private func openPro() {
-        showProSettings(nil)
-    }
-
     @objc private func openSettings() {
-        if settingsWindow == nil {
-            let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 560, height: 680),
-                styleMask: [.titled, .closable, .miniaturizable],
-                backing: .buffered,
-                defer: false
-            )
-            window.title = "Inkwell Settings"
-            window.isReleasedWhenClosed = false
-            // The paste-up: the desk is the paper's pressed tone, running under
-            // the titlebar, so the chrome goes light and disappears; the
-            // clippings lift off it on shadow alone. The masthead carries the
-            // name, so the titlebar shows none.
-            window.titlebarAppearsTransparent = true
-            window.titleVisibility = .hidden
-            window.appearance = NSAppearance(named: .aqua)
-            window.backgroundColor = NSColor(srgbRed: 0xE8 / 255, green: 0xE2 / 255, blue: 0xD3 / 255, alpha: 1)
-            window.contentView = NSHostingView(rootView: SettingsView(model: model))
-            window.center()
-            settingsWindow = window
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        settingsWindow?.makeKeyAndOrderFront(nil)
+        showSettings(model.settingsPage)
     }
 
     @objc private func showAbout() {

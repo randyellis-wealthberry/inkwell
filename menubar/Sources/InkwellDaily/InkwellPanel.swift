@@ -5,8 +5,8 @@ import SwiftUI
 
 // The menu bar panel: a clipping of the front page under the inkwell icon.
 // A fixed Inkwell look whatever the paper's theme: newsprint, ink, a
-// blackletter nameplate over a thick–thin rule, the lead story, an index
-// with dot leaders, and Pro as a boxed classified.
+// blackletter nameplate over a thick–thin rule, the lead story, and the
+// hub's flat option cards.
 //
 // Motion is one moment: the panel fades and drops 4 pt into place in 160 ms
 // (ease-out), the lead sets in 120 ms later, and nothing moves after that.
@@ -72,9 +72,8 @@ struct PanelActions {
     var openIndex: () -> Void
     /// Pops the list of themes (a native menu) at the pointer.
     var chooseTheme: () -> Void
-    var openPro: () -> Void
+    var openIntegrations: () -> Void
     var openSettings: () -> Void
-    var toggleLaunchAtLogin: () -> Void
     var chooseCLI: () -> Void
     var about: () -> Void
     var quit: () -> Void
@@ -87,12 +86,68 @@ struct PanelActions {
 final class PanelPresentation {
     var shown = false
     var leadShown = false
+    /// Where the bubble's tail points, in the panel's own coordinates: the
+    /// middle of the menu bar icon, unless the panel was nudged off the edge.
+    var pointerX: CGFloat = InkwellPanelView.width / 2
     @ObservationIgnored var resized: (() -> Void)?
 }
 
 private struct PanelHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+/// The panel's talk bubble: a rounded card with a tail on its top edge,
+/// pointing at the menu bar icon. One continuous outline, so the fill and the
+/// hairline rule run round the tail instead of sitting on top of it.
+struct BubbleShape: Shape {
+    var tipX: CGFloat
+    var radius: CGFloat = 10
+    var tailWidth: CGFloat = 14
+    var tailHeight: CGFloat = 10
+
+    func path(in rect: CGRect) -> Path {
+        let body = CGRect(
+            x: rect.minX,
+            y: rect.minY + tailHeight,
+            width: rect.width,
+            height: max(0, rect.height - tailHeight)
+        )
+        let r = min(radius, min(body.width, body.height) / 2)
+        let half = tailWidth / 2
+        let tip = min(
+            max(tipX, body.minX + r + half + 2),
+            body.maxX - r - half - 2
+        )
+
+        var path = Path()
+        path.move(to: CGPoint(x: body.minX + r, y: body.minY))
+        path.addLine(to: CGPoint(x: tip - half, y: body.minY))
+        path.addLine(to: CGPoint(x: tip, y: rect.minY))
+        path.addLine(to: CGPoint(x: tip + half, y: body.minY))
+        path.addLine(to: CGPoint(x: body.maxX - r, y: body.minY))
+        path.addArc(
+            center: CGPoint(x: body.maxX - r, y: body.minY + r), radius: r,
+            startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false
+        )
+        path.addLine(to: CGPoint(x: body.maxX, y: body.maxY - r))
+        path.addArc(
+            center: CGPoint(x: body.maxX - r, y: body.maxY - r), radius: r,
+            startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false
+        )
+        path.addLine(to: CGPoint(x: body.minX + r, y: body.maxY))
+        path.addArc(
+            center: CGPoint(x: body.minX + r, y: body.maxY - r), radius: r,
+            startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false
+        )
+        path.addLine(to: CGPoint(x: body.minX, y: body.minY + r))
+        path.addArc(
+            center: CGPoint(x: body.minX + r, y: body.minY + r), radius: r,
+            startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false
+        )
+        path.closeSubpath()
+        return path
+    }
 }
 
 // MARK: - The window
@@ -160,7 +215,9 @@ final class InkwellPanelController: NSObject, NSWindowDelegate {
         let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         var x = anchor.midX - size.width / 2
         x = min(max(x, visible.minX + 8), visible.maxX - size.width - 8)
-        let y = anchor.minY - 6 - size.height
+        // The tail hangs from the panel's top edge to just under the icon.
+        let y = anchor.minY - 4 - size.height
+        presentation.pointerX = anchor.midX - x
         panel.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: false)
 
         presentation.shown = false
@@ -251,6 +308,8 @@ final class InkwellPanelController: NSObject, NSWindowDelegate {
 
 struct InkwellPanelView: View {
     static let width: CGFloat = 340
+    /// The talk-bubble tail above the card, pointing at the menu bar icon.
+    static let tailHeight: CGFloat = 10
 
     let model: InkwellModel
     let actions: PanelActions
@@ -265,14 +324,19 @@ struct InkwellPanelView: View {
             nameplate
             lead
             index
-            classified
             notices
             footer
         }
+        .padding(.top, Self.tailHeight)
         .frame(width: Self.width)
-        .background(Paper.ground)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.black.opacity(0.18), lineWidth: 0.5))
+        .background(
+            BubbleShape(tipX: presentation.pointerX)
+                .fill(Paper.ground)
+        )
+        .overlay(
+            BubbleShape(tipX: presentation.pointerX)
+                .stroke(Color.black.opacity(0.18), lineWidth: 0.5)
+        )
         .background(GeometryReader { proxy in
             Color.clear.preference(key: PanelHeightKey.self, value: proxy.size.height)
         })
@@ -290,16 +354,16 @@ struct InkwellPanelView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 8) {
                 Text("Inkwell")
-                    .font(PaperType.plate(32))
+                    .font(PaperType.plate(64))
                     .foregroundStyle(Paper.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
                 if model.pro.isPro {
-                    RubberStamp(text: "PRO", small: true)
+                    RubberStamp(text: "PRO", large: true)
                         .accessibilityLabel("Inkwell Pro")
                 }
             }
-            DoubleRule().padding(.top, 9)
+            DoubleRule().padding(.top, 12)
             HStack(spacing: 8) {
                 Text(dateline).lineLimit(1)
                 Spacer(minLength: 4)
@@ -312,11 +376,11 @@ struct InkwellPanelView: View {
             .tracking(1)
             .textCase(.uppercase)
             .foregroundStyle(Paper.inkFaint)
-            .padding(.top, 7)
+            .padding(.top, 9)
         }
         .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 9)
+        .padding(.top, 16)
+        .padding(.bottom, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -372,6 +436,8 @@ struct InkwellPanelView: View {
             .buttonStyle(ReadButtonStyle())
             .keyboardShortcut("o", modifiers: .command)
             .disabled(!hasPaper)
+            .accessibilityLabel(latest == nil ? "No paper yet" : "Read today's paper")
+            .accessibilityHint("Opens today's edition in the paper window")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -405,79 +471,77 @@ struct InkwellPanelView: View {
         return line.prefix(1).uppercased() + line.dropFirst()
     }
 
-    // The index: each action with a dot leader running to its key or count.
+    // The edition's options, as flat cards: an icon, a word, and the key or
+    // count. Read stays the big button above; these are the rest.
     private var index: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("In this edition")
+            Text("Inkwell hub")
                 .font(PaperType.mono(9.5, weight: .semibold))
                 .tracking(1.1)
                 .textCase(.uppercase)
                 .foregroundStyle(Paper.inkFaint)
                 .padding(.top, 4)
-                .padding(.bottom, 4)
+                .padding(.bottom, 6)
 
-            LeaderRow(title: "Share today's paper", key: "…", action: actions.share)
-                .disabled(!hasPaper)
-            LeaderRow(title: "Open in browser", key: "↗", action: actions.openInBrowser)
-                .disabled(!hasPaper)
-            LeaderRow(title: "Every edition", key: model.status.editionCount > 0 ? "\(model.status.editionCount)" : "", action: actions.openIndex)
-                .disabled(model.status.editionCount == 0 || model.cliURL == nil)
-            LeaderRow(title: model.isBuilding ? "Setting yesterday's edition…" : "Set yesterday's edition", key: "⌘B", action: actions.buildNow)
-                .keyboardShortcut("b", modifiers: .command)
-                .disabled(model.isBuilding || model.cliURL == nil)
-            themeRow
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    OptionCard(
+                        symbol: "square.and.arrow.up",
+                        title: "Share",
+                        hint: "Share today's paper",
+                        enabled: hasPaper,
+                        action: actions.share
+                    )
+                    OptionCard(
+                        symbol: "safari",
+                        title: "Browser",
+                        hint: "Open in browser",
+                        enabled: hasPaper,
+                        action: actions.openInBrowser
+                    )
+                    OptionCard(
+                        symbol: "books.vertical",
+                        title: "Editions",
+                        caption: model.status.editionCount > 0 ? "\(model.status.editionCount)" : "",
+                        hint: "Every edition",
+                        enabled: model.status.editionCount > 0 && model.cliURL != nil,
+                        action: actions.openIndex
+                    )
+                }
+                HStack(spacing: 8) {
+                    OptionCard(
+                        symbol: "arrow.clockwise",
+                        title: model.isBuilding ? "Setting…" : "Set edition",
+                        caption: "⌘B",
+                        hint: model.isBuilding ? "Setting yesterday's edition…" : "Set yesterday's edition",
+                        shortcut: "b",
+                        enabled: !model.isBuilding && model.cliURL != nil,
+                        action: actions.buildNow
+                    )
+                    OptionCard(
+                        symbol: "paintpalette",
+                        title: "Theme",
+                        caption: themeName,
+                        hint: "Theme",
+                        enabled: !model.isBuilding,
+                        action: actions.chooseTheme
+                    )
+                    OptionCard(
+                        symbol: "puzzlepiece.extension",
+                        title: "Integrations",
+                        hint: "Integrations",
+                        action: actions.openIntegrations
+                    )
+                }
+            }
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 4)
     }
 
-    private var themeRow: some View {
-        LeaderRow(title: "Theme", key: (InkwellTheme.all.first { $0.id == model.theme }?.name ?? "") + " ›", action: actions.chooseTheme)
-            .disabled(model.isBuilding)
-    }
-
-    // Pro, set as a boxed classified.
-    private var classified: some View {
-        Button(action: actions.openPro) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(classifiedLabel)
-                    .font(PaperType.mono(9.5, weight: .semibold))
-                    .tracking(1.1)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Paper.stamp)
-                Text(classifiedCopy)
-                    .font(PaperType.serif(12.5))
-                    .foregroundStyle(Paper.inkSoft)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .buttonStyle(ClassifiedButtonStyle())
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
-        .padding(.bottom, 10)
-    }
-
-    private var classifiedLabel: String {
-        switch model.pro {
-        case .active: return "Inkwell Pro · " + model.pro.planLabel
-        case .expired: return "Inkwell Pro · Renew"
-        case .upgrade: return "Inkwell Pro · Upgrade"
-        case .refused, .unverified: return "Inkwell Pro · Check your key"
-        case .checking: return "Inkwell Pro · Checking your key"
-        case .free: return "Classified · Inkwell Pro"
-        }
-    }
-
-    private var classifiedCopy: String {
-        switch model.pro {
-        case .active: return "Pro is on: five desks, the integrations library and the front-page photo. Manage Inkwell Pro…"
-        case .free: return "Your mail, Slack, Notion, calendar and projects, set beside your agent work. Get Inkwell Pro…"
-        case .checking: return "Asking the desks service about your key…"
-        default: return (model.pro.detail ?? "") + " Open Inkwell Pro…"
-        }
+    private var themeName: String {
+        InkwellTheme.all.first { $0.id == model.theme }?.name ?? model.theme
     }
 
     // What needs fixing: an error from the last run, or no command found.
@@ -502,24 +566,15 @@ struct InkwellPanelView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 12) {
-            FooterButton(title: "Settings", key: "⌘,", action: actions.openSettings)
-                .keyboardShortcut(",", modifiers: .command)
-            Toggle(isOn: Binding(get: { model.launchAtLogin }, set: { _ in actions.toggleLaunchAtLogin() })) {
-                Text("Launch at login")
-            }
-            .toggleStyle(.checkbox)
-            .controlSize(.small)
+        HStack(spacing: 6) {
+            IconButton(symbol: "gearshape", label: "Settings", shortcut: ",", action: actions.openSettings)
             Spacer(minLength: 0)
-            FooterButton(title: "About", key: "", action: actions.about)
-            FooterButton(title: "Quit", key: "⌘Q", action: actions.quit)
-                .keyboardShortcut("q", modifiers: .command)
+            IconButton(symbol: "info.circle", label: "About", action: actions.about)
+            IconButton(symbol: "power", label: "Quit", shortcut: "q", action: actions.quit)
         }
-        .font(.system(size: 12))
-        .foregroundStyle(Paper.inkFaint)
         .padding(.horizontal, 16)
-        .padding(.top, 9)
-        .padding(.bottom, 12)
+        .padding(.top, 7)
+        .padding(.bottom, 9)
         .overlay(alignment: .top) { Rectangle().fill(Paper.rule).frame(height: 1).padding(.horizontal, 16) }
     }
 }
@@ -637,47 +692,101 @@ private struct ReadButtonStyle: ButtonStyle {
     }
 }
 
-/// The Pro classified: a ruled box that darkens its ground on hover.
-private struct ClassifiedButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        ClassifiedBody(configuration: configuration)
-    }
-
-    private struct ClassifiedBody: View {
-        let configuration: ButtonStyleConfiguration
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(Paper.pressed.opacity(configuration.isPressed ? 1 : (hovering ? 0.6 : 0)))
-                .overlay(Rectangle().strokeBorder(Paper.ink, lineWidth: 1))
-                .contentShape(Rectangle())
-                .onHover { hovering = $0 }
-                .animation(.easeOut(duration: 0.12), value: hovering)
-        }
-    }
-}
-
-private struct FooterButton: View {
+/// An option in the panel's "Inkwell hub" grid: an icon, a word, and the
+/// key or count under it. Flat, ruled, pressed on hover.
+private struct OptionCard: View {
+    let symbol: String
     let title: String
-    let key: String
+    var caption: String = ""
+    let hint: String
+    var shortcut: KeyEquivalent? = nil
+    var enabled = true
     let action: () -> Void
     @State private var hovering = false
 
+    @ViewBuilder
     var body: some View {
+        if let shortcut {
+            card.keyboardShortcut(shortcut, modifiers: .command)
+        } else {
+            card
+        }
+    }
+
+    private var card: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
+            VStack(spacing: 5) {
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundStyle(Paper.ink)
                 Text(title)
-                if !key.isEmpty { Text(key).opacity(0.7) }
+                    .font(PaperType.serif(11, weight: .semibold))
+                    .foregroundStyle(Paper.ink)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.9)
+                if !caption.isEmpty {
+                    Text(caption)
+                        .font(PaperType.mono(8.5))
+                        .foregroundStyle(Paper.inkFaint)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
-            .foregroundStyle(hovering ? Paper.ink : Paper.inkFaint)
-            .contentShape(Rectangle())
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity)
+            .frame(height: 76)
+            .background(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(hovering && enabled ? Paper.pressed : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(Paper.rule.opacity(hovering && enabled ? 1 : 0.5), lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.4)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .accessibilityLabel(hint)
+        .accessibilityValue(caption)
+    }
+}
+
+/// A footer control with no words: the label is the tooltip and the
+/// accessibility name, and the shortcut still works.
+private struct IconButton: View {
+    let symbol: String
+    let label: String
+    var hint: String? = nil
+    var shortcut: KeyEquivalent? = nil
+    let action: () -> Void
+    @State private var hovering = false
+
+    @ViewBuilder
+    var body: some View {
+        if let shortcut {
+            button.keyboardShortcut(shortcut, modifiers: .command)
+        } else {
+            button
+        }
+    }
+
+    private var button: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(hovering ? Paper.ink : Paper.inkFaint)
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
-        .accessibilityLabel(title)
+        .accessibilityLabel(label)
+        .accessibilityHint(hint ?? label)
     }
 }
