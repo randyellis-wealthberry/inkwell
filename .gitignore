@@ -1,6 +1,9 @@
 node_modules/
 *.tmp-*
 
+# Finder metadata.
+.DS_Store
+
 # Secrets for the desks service. It holds the Composio project key.
 .env
 .env.local
