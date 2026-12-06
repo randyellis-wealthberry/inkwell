@@ -56,13 +56,24 @@ function kind(mime) {
   return ""
 }
 
+// The folds a reader can fill. There is deliberately no `project`, `social`
+// or `money` here: Basecamp and Slack report in the Pro desks (The Project
+// Desk, The City Desk), so a second fold would print the same account twice,
+// and no reader feeds a money beat yet. A new section joins SECTIONS and
+// SECTION_ORDER together, and gets its own reader below.
 const SECTIONS = {
   code: { title: "The Code Desk", noun: "things waiting" },
-  shelf: { title: "The Shelf", noun: "files touched" },
-  project: { title: "The Project Desk", noun: "open items" },
-  social: { title: "The Social Desk", noun: "mentions" },
-  money: { title: "The Money Desk", noun: "moves" }
+  shelf: { title: "The Shelf", noun: "files touched" }
 }
+
+// The page order, top to bottom, in the band directly under The wires. It is
+// fixed: a missing fold closes its space and never reorders the ones below.
+// Keep in step with lib/compose.js SECTION_ORDER.
+const SECTION_ORDER = ["code", "shelf"]
+
+// A hard bound on the band, so a future reader cannot push the rest of the
+// paper down the page.
+const MAX_SECTIONS = 4
 
 const READERS = [
   {
@@ -141,7 +152,12 @@ function group(parts, ctx) {
     by.set(p.section, s)
   }
 
-  return [...by.values()].map(s => {
+  const rank = id => {
+    const i = SECTION_ORDER.indexOf(id)
+    return i === -1 ? SECTION_ORDER.length : i
+  }
+
+  return [...by.values()].sort((a, b) => rank(a.id) - rank(b.id)).slice(0, MAX_SECTIONS).map(s => {
     const total = s.count || s.items.length
     const items = s.items.sort((a, b) => b.at - a.at).slice(0, 6).map(i => ({
       time: clock(i.at, ctx.tz),
@@ -162,4 +178,4 @@ function group(parts, ctx) {
   })
 }
 
-export { READERS, READER_TOOLS, READER_TOOLKITS, SECTIONS, group, reasonTag, kind }
+export { READERS, READER_TOOLS, READER_TOOLKITS, SECTIONS, SECTION_ORDER, MAX_SECTIONS, group, reasonTag, kind }

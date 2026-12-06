@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert"
 
-import { group, reasonTag, kind, READER_TOOLS, SECTIONS } from "../lib/readers.js"
+import { group, reasonTag, kind, READER_TOOLS, SECTIONS, SECTION_ORDER, MAX_SECTIONS } from "../lib/readers.js"
 
 const item = (app, at, title) => ({ app, at, title, detail: "detail", tag: "" })
 
@@ -27,6 +27,23 @@ test("a section is capped at six items", () => {
 
 test("empty parts are dropped rather than printed", () => {
   assert.deepEqual(group([{ section: "code", app: "GitHub", items: [] }], { tz: "UTC" }), [])
+})
+
+test("the band keeps its page order however the readers answer", () => {
+  const parts = ["shelf", "code"].map(id => ({ section: id, app: id, items: [item(id, 1, id)] }))
+  const out = group(parts, { tz: "UTC" })
+  assert.deepEqual(out.map(s => s.id), SECTION_ORDER)
+  assert.deepEqual(out.map(s => s.title), SECTION_ORDER.map(id => SECTIONS[id].title))
+})
+
+test("the band is capped, so a new reader cannot push the paper down", () => {
+  const parts = ["shelf", "code", "zeta", "alpha", "beta"].map(id => ({ section: id, app: id, items: [item(id, 1, id)] }))
+  assert.equal(group(parts, { tz: "UTC" }).length, MAX_SECTIONS)
+})
+
+test("no reader fold claims a Pro desk's name", () => {
+  const titles = Object.values(SECTIONS).map(s => s.title)
+  for (const claimed of ["The Project Desk", "The City Desk"]) assert.ok(!titles.includes(claimed), claimed + " belongs to a Pro desk")
 })
 
 test("notification reasons and file kinds read like a paper", () => {

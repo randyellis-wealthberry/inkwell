@@ -243,6 +243,31 @@ test("a filled section becomes a fold in the paper", () => {
   assert.doesNotMatch(page, /<b>GitHub<\/b>/, "the fold already names the app")
 })
 
+test("reader folds print in one fixed order under The wires", () => {
+  const ed = compose(gathering({
+    integrations: { ok: true, integrations: [{ slug: "github", name: "GitHub", category: "Code", connected: true }] },
+    sections: {
+      ok: true,
+      sections: [
+        { id: "shelf", title: "The Shelf", apps: ["Drive"], headline: "1 file touched", items: [{ time: "9:00 AM", app: "Google Drive", title: "deck.pdf", detail: "PDF", tag: "" }] },
+        { id: "code", title: "The Code Desk", apps: ["GitHub"], headline: "1 thing waiting", items: [{ time: "8:40 AM", app: "GitHub", title: "org/repo", detail: "#12 Fix the ledger", tag: "Review" }] }
+      ]
+    }
+  }))
+  assert.deepEqual(ed.sections.map(s => s.id), ["code", "shelf"], "compose sets the page order, not the arrival order")
+  const page = renderEdition(ed)
+  assert.ok(page.indexOf("The wires") < page.indexOf("The Code Desk"), "the band sits under The wires")
+  assert.ok(page.indexOf("The Code Desk") < page.indexOf("The Shelf"), "code prints above shelf")
+})
+
+test("reader folds stay off the public web copy", () => {
+  const ed = compose(gathering({
+    sections: { ok: true, sections: [{ id: "code", title: "The Code Desk", apps: ["GitHub"], headline: "1 thing waiting", items: [{ time: "8:40 AM", app: "GitHub", title: "org/repo", detail: "#12 Fix the ledger", tag: "Review" }] }] }
+  }))
+  assert.match(renderEdition(ed), /The Code Desk/, "the paper carries it")
+  assert.doesNotMatch(webCopy(renderEdition(ed)).html, /The Code Desk|Fix the ledger/, "the web copy does not")
+})
+
 test("no sections, no folds", () => {
   const page = renderEdition(compose(gathering()))
   assert.doesNotMatch(page, /class="wires-section"/)
