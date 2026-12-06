@@ -277,8 +277,8 @@ test("a service with a mark puts it on its wire card and library card", () => {
     Model.parseColors('background = "#1a1b26"\nforeground = "#a9b1d6"\naccent = "#7aa2f7"'), "Ada")
   assert.match(lib, /class="int-mark" aria-hidden="true"><svg class="brand-mark"[^>]*><path d="[^"]+"/)
 
-  // Slack has no Simple Icons mark; its card keeps the printed monogram.
-  const mono = renderIntegrations({ integrations: [{ slug: "slack", name: "Slack", connected: true }] },
+  // A service the set has never carried keeps the printed monogram.
+  const mono = renderIntegrations({ integrations: [{ slug: "slackbot", name: "Slackbot", connected: true }] },
     Model.parseColors('background = "#1a1b26"\nforeground = "#a9b1d6"\naccent = "#7aa2f7"'), "Ada")
   assert.match(mono, /class="int-mark" aria-hidden="true">SL<\/span>/)
 })
