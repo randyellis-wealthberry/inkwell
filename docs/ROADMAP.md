@@ -1,8 +1,21 @@
 # Inkwell Pro — roadmap
 
+> **Status:** agreed 2026-12-06. Nothing in this file is shipped yet.
+> **Resume at:** _The Editor's Brief_ (Must). Open questions are at the end.
+
 Five candidate features, prioritised with MoSCoW. The free paper stays the
 free paper; everything here deepens what a Pro key already buys: the five
 desks, the integrations library and the daily picture.
+
+## Shipped baseline (2026-12-06)
+
+- Five read-only desks: Gmail, Slack, Notion, Google Calendar and Basecamp,
+  through the desks service and Composio.
+- The integrations library: 25 popular Composio apps, enabled state, brand
+  marks, and a card for every app the paper can print.
+- The daily front-page picture.
+- Free paper: agent logs, git, weather, themes, back issues, share card,
+  web copy, and the Pro preview when no key is set.
 
 ## The bet
 

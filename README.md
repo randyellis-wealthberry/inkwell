@@ -284,6 +284,8 @@ Turn a desk off in `config.json` with `"sources": { "gmail": { "enabled": false 
 
 Without a license, the free paper prints one “The Pro desks” preview after the front: a banner in a dotted outline: the five desks named, a blurred example of the Mail Bag and the City Desk as they would print (made-up mail and messages, marked as an example, never your own), and a **Buy a Pro key** button. It opens the menu bar app's Pro window (`inkwell-daily://desks`), where Pro is bought or a key is added; on the published web copy it is plain text. If the desks service turns a key away, the preview comes back and says why, and its button says what to do: **Renew Inkwell Pro** for a subscription that ended, **Upgrade Inkwell Pro** for a lifetime key from an earlier version, **Check your Pro key** for one that wasn't accepted. A separately installed `inkwell-pro` package from before is skipped.
 
+**Where Pro goes next.** The agreed five-feature roadmap — The Editor's Brief, The Rack, Bound Volumes, The Clipping Service and The Newsroom — is in [`docs/ROADMAP.md`](docs/ROADMAP.md), with MoSCoW priorities, acceptance criteria and the order to build them.
+
 ### Writing your own source
 
 Plugins use the interface Inkwell Pro's desks are built on. List a package name or an absolute path in `config.json`'s `"plugins"`, and export:
