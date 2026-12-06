@@ -243,6 +243,46 @@ test("a filled section becomes a fold in the paper", () => {
   assert.doesNotMatch(page, /<b>GitHub<\/b>/, "the fold already names the app")
 })
 
+test("integration marks ride the fold header, and an unknown app keeps its name", () => {
+  const ed = compose(gathering({
+    sections: {
+      ok: true,
+      sections: [{
+        id: "code",
+        title: "The Code Desk",
+        apps: ["GitHub", "Linear", "Acme Desk"],
+        headline: "2 things waiting",
+        items: [{ time: "9:12 AM", app: "GitHub", title: "org/repo", detail: "Fix the ledger", tag: "Review" }]
+      }]
+    }
+  }))
+  const page = renderEdition(ed)
+  const note = page.match(/<span class="fold-note">([\s\S]*?)<\/span><\/div><section class="wires-section">/)
+  assert.ok(note, "the fold has a note")
+  const html = note[1]
+  assert.match(html, /<span class="app"><svg class="brand-mark"[^>]*><path d="[^"]+"/, "GitHub has a mark")
+  assert.match(html, /GitHub/)
+  assert.match(html, /Linear/, "Linear is still named")
+  assert.equal((html.match(/<svg class="brand-mark"/g) || []).length, 2, "only the two known apps get a mark")
+  assert.match(html, /<span class="app">Acme Desk<\/span>/, "an unknown app prints without an empty icon")
+})
+
+test("a service with a mark puts it on its wire card and library card", () => {
+  const ed = compose(gathering({
+    integrations: { ok: true, integrations: [{ slug: "gmail", name: "Gmail", category: "Email", connected: true, description: "Mail." }] }
+  }))
+  assert.match(renderEdition(ed), /class="int-mark" aria-hidden="true"><svg class="brand-mark"[^>]*><path d="[^"]+"/)
+
+  const lib = renderIntegrations({ integrations: [{ slug: "gmail", name: "Gmail", connected: true }] },
+    Model.parseColors('background = "#1a1b26"\nforeground = "#a9b1d6"\naccent = "#7aa2f7"'), "Ada")
+  assert.match(lib, /class="int-mark" aria-hidden="true"><svg class="brand-mark"[^>]*><path d="[^"]+"/)
+
+  // Slack has no Simple Icons mark; its card keeps the printed monogram.
+  const mono = renderIntegrations({ integrations: [{ slug: "slack", name: "Slack", connected: true }] },
+    Model.parseColors('background = "#1a1b26"\nforeground = "#a9b1d6"\naccent = "#7aa2f7"'), "Ada")
+  assert.match(mono, /class="int-mark" aria-hidden="true">SL<\/span>/)
+})
+
 test("reader folds print in one fixed order under The wires", () => {
   const ed = compose(gathering({
     integrations: { ok: true, integrations: [{ slug: "github", name: "GitHub", category: "Code", connected: true }] },

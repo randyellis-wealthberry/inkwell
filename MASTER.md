@@ -128,6 +128,12 @@ that is the only change of plane.
 - **Leader row** — title, dot leader, key/count; hover pressed ground.
 - **Switch / picker** — native macOS controls; settings apply at once.
 - **Stamp** — bordered mono chip, stamp red (stampOnInk on the ink band).
+- **Integration mark** — a service's own glyph from Simple Icons (CC0), inked
+  at 11–12 pt beside its name in a fold header or desk kicker, or reversed
+  out of the accent square on a wire or library card. One colour,
+  `currentColor`, never the brand's palette; a service with no mark in the
+  set keeps its printed monogram. The paths are vendored in `lib/brands.js`,
+  so a page read offline still prints them.
 - **Field** — plain text on the field ground, 1 pt `fieldRule` border, serif 13.
 - **Ink button** — the one filled button (ink fill, ground text), for a
   completing action only (Activate, Save).
