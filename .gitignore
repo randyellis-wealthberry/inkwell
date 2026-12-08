@@ -16,3 +16,6 @@ dist/
 # Swift package build output for the menu bar app.
 menubar/.build/
 menubar/.swiftpm/
+
+# Installed agent skills; skills-lock.json pins their source.
+.agents/
