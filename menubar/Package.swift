@@ -2,15 +2,15 @@
 import PackageDescription
 
 let package = Package(
-    name: "InkwellDailyMenubar",
+    name: "InkwellMenubar",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "InkwellDaily", targets: ["InkwellDaily"]),
+        .executable(name: "Inkwell", targets: ["Inkwell"]),
     ],
     targets: [
         // Pure model and file parsing, so tests run without a host app.
         .target(name: "InkwellCore"),
-        .executableTarget(name: "InkwellDaily", dependencies: ["InkwellCore"]),
+        .executableTarget(name: "Inkwell", dependencies: ["InkwellCore"]),
         .testTarget(name: "InkwellCoreTests", dependencies: ["InkwellCore"]),
     ]
 )

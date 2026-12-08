@@ -40,7 +40,7 @@ const STANDALONE = (() => {
   try { return require("node:sea").isSea() } catch (e) { return false }
 })()
 
-const DATA = P.dataDir()
+const DATA = P.migrateData()
 const ED_DIR = path.join(DATA, "editions")
 const INDEX_FILE = path.join(DATA, "editions.json")
 const READ_FILE = path.join(DATA, "read")
@@ -200,9 +200,9 @@ async function portraitCommand(opt, cfg) {
     return
   }
   const key = opt._[1] || yesterday()
-  if (!Portrait.VERDICTS.includes(verdict) || !Model.parseDateKey(key)) { process.stderr.write("inkwell-daily: portrait good|bad [YYYY-MM-DD]\n"); process.exit(2) }
+  if (!Portrait.VERDICTS.includes(verdict) || !Model.parseDateKey(key)) { process.stderr.write("inkwell: portrait good|bad [YYYY-MM-DD]\n"); process.exit(2) }
   const side = readJson(path.join(ED_DIR, key + ".json")) || {}
-  if (!side.portrait) { process.stderr.write("inkwell-daily: the " + key + " edition has no picture\n"); process.exit(1) }
+  if (!side.portrait) { process.stderr.write("inkwell: the " + key + " edition has no picture\n"); process.exit(1) }
   Portrait.recordRating(dir, { date: key, verdict: verdict, provider: side.portrait.provider, photo: side.portrait.photo })
   process.stdout.write("Noted: " + verdict + " for " + key + " (" + side.portrait.provider + ", " + side.portrait.photo + ")\n")
 }
@@ -213,7 +213,7 @@ async function build(opt, cfg) {
   // before, so every content window stays on `key` and only the cover, the
   // file name and the index use `editionKey`.
   const editionKey = opt.date || Model.dateKeyFromDate(new Date())
-  if (!Model.parseDateKey(editionKey)) { process.stderr.write("inkwell-daily: bad --date " + editionKey + "\n"); process.exit(2) }
+  if (!Model.parseDateKey(editionKey)) { process.stderr.write("inkwell: bad --date " + editionKey + "\n"); process.exit(2) }
   const key = Model.shiftDateKey(editionKey, -1)
   const outDir = opt.out || DATA
   const edDir = path.join(outDir, "editions")
@@ -227,7 +227,7 @@ async function build(opt, cfg) {
   g.integrations = await Integrations.library(cfg, !opt.offline)
   g.wireState = Wires.mark(DATA, ((g.integrations && g.integrations.integrations) || []).filter(i => i.connected).map(i => i.slug))
   g.sections = await Sections.library(cfg, { date: key, tz: zone() }, !opt.offline)
-  const log = m => process.stderr.write("inkwell-daily: " + m + "\n")
+  const log = m => process.stderr.write("inkwell: " + m + "\n")
   // The Pro desks run when a license is set; plugins from config.json after.
   const sources = Pro.desks(cfg, DATA).concat(S.loadPlugins(cfg, DATA, log))
   g.proInstalled = S.hasPro(sources) || !!(cfg.developer && cfg.developer.pro)
@@ -405,8 +405,8 @@ async function morning(cfg) {
     // The app owns the banner when it is installed, so it carries the Inkwell
     // name and opens the paper on click. CLI-only installs keep osascript.
     // -b targets the app's bundle, because other local builds may also claim
-    // the inkwell-daily scheme.
-    const opened = runCapture(["open", "-b", "com.wealthberrylabs.inkwell-daily.menubar", "inkwell-daily://paper-ready"])
+    // the inkwell scheme.
+    const opened = runCapture(["open", "-b", "com.wealthberrylabs.inkwell.menubar", "inkwell://paper-ready"])
     if (!opened.ok) {
       const t = P.toastCommand("Your paper is here", r.headline + " · " + Model.readingLine(r.minutes))
       P.spawnDetached(t.argv, t.env)
@@ -479,11 +479,11 @@ function restyleCommand(opt, cfg) {
   const file = key && path.join(ED_DIR, key + ".html")
   let html = ""
   try { html = fs.readFileSync(file, "utf8") } catch (e) {}
-  if (!html) { process.stderr.write("inkwell-daily: no edition to restyle\n"); process.exit(1) }
+  if (!html) { process.stderr.write("inkwell: no edition to restyle\n"); process.exit(1) }
   const theme = C.desktop()
   const chosen = Themes.resolve(cfg.theme, unlockMornings(Model.readTotal(loadReads().days, key), cfg), theme.palette)
   const out = restyle(html, chosen.palette || theme.palette, cfg.font, cfg.style, cfg.texture)
-  if (!out) { process.stderr.write("inkwell-daily: that edition is too old to restyle; build it again\n"); process.exit(1) }
+  if (!out) { process.stderr.write("inkwell: that edition is too old to restyle; build it again\n"); process.exit(1) }
   writeAtomic(file, out)
   const card = path.join(ED_DIR, key + "-share.html")
   try { const c = restyle(fs.readFileSync(card, "utf8"), chosen.palette || theme.palette, cfg.font, cfg.style, null); if (c) writeAtomic(card, c) } catch (e) {}
@@ -583,7 +583,7 @@ function textureCommand(opt, cfg) {
   }
   const value = String(opt._[1] || "").toLowerCase()
   if (!["grain", "creases"].includes(kind) || !["on", "off"].includes(value)) {
-    process.stderr.write("inkwell-daily: texture grain on|off, or texture creases on|off\n")
+    process.stderr.write("inkwell: texture grain on|off, or texture creases on|off\n")
     process.exit(2)
   }
   const file = P.configFile()
@@ -656,13 +656,20 @@ function install(opt, cfg) {
     const plist = P.launchdPath()
     fs.mkdirSync(path.dirname(plist), { recursive: true })
     const uid = String(process.getuid())
+    // The job was called com.wealthberrylabs.inkwell-daily until 2.0. Retire
+    // it, or it keeps firing at a command that is no longer there.
+    const legacy = path.join(path.dirname(plist), "com.wealthberrylabs.inkwell-daily.plist")
+    if (fs.existsSync(legacy)) {
+      runCapture(["launchctl", "bootout", "gui/" + uid, legacy])
+      fs.rmSync(legacy, { force: true })
+    }
     runCapture(["launchctl", "bootout", "gui/" + uid, plist])
     fs.writeFileSync(plist, P.launchdPlist(node, script, hour, DATA), { mode: 0o644 })
     const r = runCapture(["launchctl", "bootstrap", "gui/" + uid, plist])
     if (!r.ok) { process.stderr.write("launchctl bootstrap failed:\n" + r.out + "\n"); process.exit(1) }
     process.stdout.write("The paper will be set each morning at " + hour + ":00 (or when your Mac next wakes).\nlaunchd job: " + plist + "\n")
   } else if (process.platform === "win32") {
-    const xml = path.join(os.tmpdir(), "inkwell-daily-task-" + process.pid + ".xml")
+    const xml = path.join(os.tmpdir(), "inkwell-task-" + process.pid + ".xml")
     // schtasks wants the XML in UTF-16 with a byte-order mark.
     fs.writeFileSync(xml, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(P.taskXml(node, script, hour), "utf16le")]))
     const r = runCapture(["schtasks.exe", "/Create", "/F", "/TN", P.TASK_NAME, "/XML", xml])
@@ -700,12 +707,12 @@ function locationCommand(opt, cfg) {
     const pinned = cfg.latitude !== null && cfg.latitude !== undefined && cfg.longitude !== null && cfg.longitude !== undefined
     if (pinned) process.stdout.write("Weather location: " + (cfg.place || "a pinned place") + " (" + cfg.latitude + ", " + cfg.longitude + ")\n")
     else process.stdout.write("Weather location: automatic — your IP address when its zone matches " + (C.systemZone() || "the machine's timezone") + ", else " + (C.zonePlace(C.systemZone()) || "the zone's city") + "\n")
-    process.stdout.write('Set it with `inkwell-daily location "Hobbs, New Mexico"`, or unpin it with `location --clear`.\n')
+    process.stdout.write('Set it with `inkwell location "Hobbs, New Mexico"`, or unpin it with `location --clear`.\n')
     return
   }
   const hit = C.geocodePlace(want)
   if (!hit) {
-    process.stderr.write('Couldn\'t find a place called "' + want + '". Check the spelling, or the connection, and try a town with its region: `inkwell-daily location "Hobbs, New Mexico"`.\n')
+    process.stderr.write('Couldn\'t find a place called "' + want + '". Check the spelling, or the connection, and try a town with its region: `inkwell location "Hobbs, New Mexico"`.\n')
     process.exit(1)
   }
   write(Object.assign(saved(), { latitude: hit.latitude, longitude: hit.longitude, place: hit.place }))
@@ -715,6 +722,9 @@ function locationCommand(opt, cfg) {
 function uninstall() {
   if (process.platform === "darwin") {
     const plist = P.launchdPath()
+    const legacy = path.join(path.dirname(plist), "com.wealthberrylabs.inkwell-daily.plist")
+    runCapture(["launchctl", "bootout", "gui/" + process.getuid(), legacy])
+    fs.rmSync(legacy, { force: true })
     runCapture(["launchctl", "bootout", "gui/" + process.getuid(), plist])
     fs.rmSync(plist, { force: true })
   } else if (process.platform === "win32") {
@@ -765,7 +775,7 @@ async function telemetryCommand(opt, cfg) {
     }
     save({ telemetry: "anonymous" })
     T.consent(DATA)
-    process.stdout.write("Anonymous performance data is on. Turn it off any time with `inkwell-daily telemetry off`.\n")
+    process.stdout.write("Anonymous performance data is on. Turn it off any time with `inkwell telemetry off`.\n")
     return
   }
   if (sub === "off") {
@@ -806,10 +816,10 @@ function proCommand(opt, cfg) {
   const sub = opt._[0]
   if (sub === "activate") {
     const key = String(opt._[1] || "").trim()
-    if (!key) { process.stderr.write("inkwell-daily: pro activate <your license key> [--url <integrations service>]\n"); process.exit(2) }
+    if (!key) { process.stderr.write("inkwell: pro activate <your license key> [--url <integrations service>]\n"); process.exit(2) }
     const url = typeof opt.url === "string" ? opt.url.trim() : undefined
     if (url !== undefined && !require("../lib/pro/client").secure(url)) {
-      process.stderr.write("inkwell-daily: the integrations service must use https (http only for this machine).\n"); process.exit(2)
+      process.stderr.write("inkwell: the integrations service must use https (http only for this machine).\n"); process.exit(2)
     }
     const file = Pro.write({ license: key, url }, DATA)
     const now = Pro.settings(DATA, cfg)
@@ -820,11 +830,11 @@ function proCommand(opt, cfg) {
   }
   if (sub === "status" || !sub) {
     const s = Pro.settings(DATA, cfg)
-    if (!s.license) { process.stdout.write("Inkwell Pro is not activated. Run `inkwell-daily pro activate <your license key>`.\n"); process.exit(1) }
+    if (!s.license) { process.stdout.write("Inkwell Pro is not activated. Run `inkwell pro activate <your license key>`.\n"); process.exit(1) }
     process.stdout.write("License: set\nService: " + (s.url || "not set") + "\nIntegrations: " + (s.licensed ? "on" : "off") + "\n")
     return
   }
-  process.stderr.write("inkwell-daily: pro activate <key> [--url U] | pro status\n")
+  process.stderr.write("inkwell: pro activate <key> [--url U] | pro status\n")
   process.exit(2)
 }
 
@@ -839,14 +849,14 @@ async function main() {
     case "morning": await morning(cfg); break
     case "sources": {
       const found = Pro.desks(cfg, DATA).concat(S.loadPlugins(cfg, DATA, m => process.stderr.write(m + "\n")))
-      process.stdout.write(found.length ? found.map(s => s.id + "\t" + s.name + "\t(" + s.plugin + ")").join("\n") + "\n" : "No integrations or plugin sources. The free paper reports agent logs, git and the weather; `inkwell-daily pro activate <key>` adds the five Pro integrations.\n")
+      process.stdout.write(found.length ? found.map(s => s.id + "\t" + s.name + "\t(" + s.plugin + ")").join("\n") + "\n" : "No integrations or plugin sources. The free paper reports agent logs, git and the weather; `inkwell pro activate <key>` adds the five Pro integrations.\n")
       break
     }
     case "open": {
       const index = loadIndex()
       const key = opt._[0] || (index[0] && index[0].date)
       const file = key && path.join(ED_DIR, key + ".html")
-      if (!file || !fs.existsSync(file)) { process.stderr.write("No edition yet. Set one with: inkwell-daily build\n"); process.exit(1) }
+      if (!file || !fs.existsSync(file)) { process.stderr.write("No edition yet. Set one with: inkwell build\n"); process.exit(1) }
       markRead(key)
       // The menu bar app shows the paper in its own window; it only needs
       // the morning marked and the path.

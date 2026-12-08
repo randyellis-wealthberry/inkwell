@@ -58,7 +58,7 @@ fs.writeFileSync(path.join(dir, "read"), "2026-12-06")
 # 2. The app, captured at 2×. Built as a bundle: UserNotifications needs one.
 bash "$ROOT/menubar/build.sh" >/dev/null
 INKWELL_DATA_DIR="$WORK/profile" \
-  "$ROOT/dist/macos/Inkwell.app/Contents/MacOS/InkwellDaily" \
+  "$ROOT/dist/macos/Inkwell.app/Contents/MacOS/Inkwell" \
   --screenshots "$WORK/shots" >/dev/null 2>&1 || true
 
 # 3. The paper: a static capture (the page's script would set the greeting to

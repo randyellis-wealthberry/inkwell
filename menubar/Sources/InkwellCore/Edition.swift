@@ -1,6 +1,6 @@
 import Foundation
 
-/// One edition, as `inkwell-daily` writes it to editions.json.
+/// One edition, as `inkwell` writes it to editions.json.
 public struct Edition: Codable, Identifiable, Sendable, Equatable {
     public var id: String { date }
 

@@ -2,11 +2,11 @@ import Foundation
 
 /// The Pro license, in `pro.json` beside the editions, mode 0600.
 ///
-/// It lives here rather than in `config.json` for one reason: `inkwell-daily
+/// It lives here rather than in `config.json` for one reason: `inkwell
 /// config` prints config.json, and that output ends up in bug reports and CI
 /// logs. A license is a working credential for someone's mail.
 ///
-/// `inkwell-daily pro activate` writes the same file, so this merges rather than
+/// `inkwell pro activate` writes the same file, so this merges rather than
 /// replacing: the CLI may set `url`; both may set `license`.
 public enum ProStore {
     public static func read(_ url: URL) -> [String: Any] {

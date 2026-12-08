@@ -5,7 +5,7 @@ struct InkwellCLIError: LocalizedError, Sendable {
     var errorDescription: String? { message }
 }
 
-/// Runs the installed `inkwell-daily` command. A menu bar app gets a minimal
+/// Runs the installed `inkwell` command. A menu bar app gets a minimal
 /// PATH, so the child gets the usual brew and local bin folders added.
 @MainActor
 final class InkwellCLI {
@@ -44,7 +44,7 @@ final class InkwellCLI {
                 } else {
                     let message = errorOutput.trimmingCharacters(in: .whitespacesAndNewlines)
                     completion(.failure(InkwellCLIError(
-                        message: message.isEmpty ? "inkwell-daily exited with status \(status)" : message
+                        message: message.isEmpty ? "inkwell exited with status \(status)" : message
                     )))
                 }
             }

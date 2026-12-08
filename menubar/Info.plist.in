@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.wealthberrylabs.inkwell-daily.menubar</string>
+<key>CFBundleIdentifier</key><string>com.wealthberrylabs.inkwell.menubar</string>
 <key>CFBundleName</key><string>Inkwell</string>
 <key>CFBundleDisplayName</key><string>Inkwell</string>
-<key>CFBundleExecutable</key><string>InkwellDaily</string>
+<key>CFBundleExecutable</key><string>Inkwell</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleIconName</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
@@ -14,8 +14,8 @@
 <key>LSApplicationCategoryType</key><string>public.app-category.news</string>
 <key>LSUIElement</key><true/>
 <key>CFBundleURLTypes</key><array><dict>
-  <key>CFBundleURLName</key><string>com.wealthberrylabs.inkwell-daily.portrait</string>
-  <key>CFBundleURLSchemes</key><array><string>inkwell-daily</string></array>
+  <key>CFBundleURLName</key><string>com.wealthberrylabs.inkwell.portrait</string>
+  <key>CFBundleURLSchemes</key><array><string>inkwell</string><string>inkwell-daily</string></array>
 </dict></array>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>

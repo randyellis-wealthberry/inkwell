@@ -179,7 +179,7 @@ final class PaperWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
     ) {
         guard let url = action.request.url else { return decisionHandler(.cancel) }
         switch url.scheme {
-        case "inkwell-daily":
+        case "inkwell", "inkwell-daily":
             // The rating buttons; the same strict check as the URL scheme.
             if let rating = PortraitRating(url: url) { onRate?(rating) }
             if let request = ShareRequest(url: url) { onShare?(request) }

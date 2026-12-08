@@ -27,7 +27,7 @@ struct DeskSettings: Sendable, Equatable {
     var license = ""
 }
 
-/// The paper's looks: `inkwell-daily style`.
+/// The paper's looks: `inkwell style`.
 struct PaperLook: Identifiable, Sendable, Hashable {
     let id: String
     let name: String
@@ -43,7 +43,7 @@ struct PaperLook: Identifiable, Sendable, Hashable {
     ]
 }
 
-/// The type pairings `inkwell-daily font` knows; lib/fonts.js has the faces.
+/// The type pairings `inkwell font` knows; lib/fonts.js has the faces.
 struct InkwellFont: Identifiable, Sendable, Hashable {
     let id: String
     let name: String
@@ -60,7 +60,7 @@ struct InkwellFont: Identifiable, Sendable, Hashable {
 }
 
 /// The pages of the one Settings window, listed in its sidebar. Deep links
-/// (`inkwell-daily://pro`, the menu's Pro entry) pick one and bring it up.
+/// (`inkwell://pro`, the menu's Pro entry) pick one and bring it up.
 enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
     case general
     case appearance
@@ -251,7 +251,7 @@ final class InkwellModel {
     }
 
     /// The license belongs in pro.json. Older builds kept it in config.json,
-    /// which `inkwell-daily config` prints, so move it once and scrub it there.
+    /// which `inkwell config` prints, so move it once and scrub it there.
     private func currentLicense(gmail: [String: Any]) -> String {
         let file = InkwellPaths.proFile()
         let saved = ProStore.license(file)
@@ -545,7 +545,7 @@ final class InkwellModel {
         completion: (@MainActor (Result<String, Error>) -> Void)? = nil
     ) {
         guard let cli else {
-            lastError = "inkwell-daily was not found. Choose its location in Settings."
+            lastError = "inkwell was not found. Choose its location in Settings."
             completion?(.failure(InkwellCLIError(message: lastError ?? "")))
             return
         }
@@ -661,7 +661,7 @@ final class InkwellModel {
         run(["index"])
     }
 
-    // Which themes are earned yet, from `inkwell-daily theme --json`.
+    // Which themes are earned yet, from `inkwell theme --json`.
     func refreshThemeLocks() {
         run(["theme", "--json"]) { result in
             guard case .success(let output) = result, let data = output.data(using: .utf8),
@@ -909,7 +909,7 @@ final class InkwellModel {
 
     func chooseCLI() {
         let panel = NSOpenPanel()
-        panel.message = "Choose the inkwell-daily command"
+        panel.message = "Choose the inkwell command"
         panel.prompt = "Choose"
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
@@ -946,7 +946,7 @@ final class InkwellModel {
     }
 
     func shareLatest() {
-        guard let date = status.latest?.date, let url = URL(string: "inkwell-daily://share?date=\(date)"),
+        guard let date = status.latest?.date, let url = URL(string: "inkwell://share?date=\(date)"),
               let request = ShareRequest(url: url) else { return }
         share(request)
     }
@@ -964,7 +964,7 @@ final class InkwellModel {
                 guard let data = output.data(using: .utf8),
                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let path = json["path"] as? String else {
-                    self.generatorTest = .failed("This inkwell-daily is too old for Test Generator. Choose a newer one under Command.")
+                    self.generatorTest = .failed("This inkwell is too old for Test Generator. Choose a newer one under Command.")
                     return
                 }
                 self.generatorTest = .passed(json["photo"] as? String ?? "")

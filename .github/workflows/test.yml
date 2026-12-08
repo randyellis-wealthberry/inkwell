@@ -38,12 +38,12 @@ jobs:
         run: |
           git config --global user.email "ci@example.com"
           git config --global user.name "CI"
-          node bin/inkwell-daily.js build --offline --date 2026-10-14
-          node bin/inkwell-daily.js status
-          node bin/inkwell-daily.js latest
-          node bin/inkwell-daily.js config
-          node bin/inkwell-daily.js publish --dry-run > /dev/null
-          f="$(node bin/inkwell-daily.js latest)"
+          node bin/inkwell.js build --offline --date 2026-10-14
+          node bin/inkwell.js status
+          node bin/inkwell.js latest
+          node bin/inkwell.js config
+          node bin/inkwell.js publish --dry-run > /dev/null
+          f="$(node bin/inkwell.js latest)"
           test -s "$f"
           grep -q "Inkwell" "$f"
 
@@ -51,19 +51,19 @@ jobs:
         shell: bash
         run: |
           case "$RUNNER_OS" in
-            macOS)   test -f "$HOME/Library/Application Support/InkwellDaily/editions.json" ;;
-            Windows) test -f "$LOCALAPPDATA/InkwellDaily/editions.json" ;;
-            Linux)   test -f "$HOME/.local/share/inkwell-daily/editions.json" ;;
+            macOS)   test -f "$HOME/Library/Application Support/Inkwell/editions.json" ;;
+            Windows) test -f "$LOCALAPPDATA/Inkwell/editions.json" ;;
+            Linux)   test -f "$HOME/.local/share/inkwell/editions.json" ;;
           esac
 
       - name: Morning schedule installs and uninstalls
         if: runner.os != 'Linux'
         shell: bash
         run: |
-          node bin/inkwell-daily.js install --hour 6
+          node bin/inkwell.js install --hour 6
           if [ "$RUNNER_OS" = "macOS" ]; then
-            plutil -lint "$HOME/Library/LaunchAgents/com.wealthberrylabs.inkwell-daily.plist"
+            plutil -lint "$HOME/Library/LaunchAgents/com.wealthberrylabs.inkwell.plist"
           else
-            schtasks.exe //Query //TN InkwellDaily
+            schtasks.exe //Query //TN Inkwell
           fi
-          node bin/inkwell-daily.js uninstall
+          node bin/inkwell.js uninstall

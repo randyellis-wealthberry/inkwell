@@ -32,7 +32,7 @@ test("a source's answer carries its desk, state, last-set line and safe action",
   const r = S.cleanResult({
     state: "expired",
     lastSet: "Thursday, 6:12 am",
-    action: { label: "Reconnect Slack", href: "inkwell-daily://desk?desk=slack" },
+    action: { label: "Reconnect Slack", href: "inkwell://desk?desk=slack" },
     sections: [{ headline: "The connection has lapsed", note: "Slack stopped answering." }]
   }, { id: "slack", name: "Slack", desk: "city" })
   assert.equal(r.desk, "city")
@@ -79,7 +79,7 @@ test("a separately installed inkwell-pro is skipped, since Pro is built in", () 
   const said = []
   const found = S.loadPlugins({ plugins: [S.PRO_PLUGIN] }, "/nonexistent/inkwell", m => said.push(m))
   assert.deepEqual(found, [])
-  assert.match(said[0], /part of inkwell-daily now/)
+  assert.match(said[0], /part of inkwell now/)
 })
 
 test("inkwell-pro named by its path is skipped too", () => {
@@ -98,10 +98,10 @@ test("inkwell-pro named by its path is skipped too", () => {
 test("a desk the license closed leads to the Pro settings, not a connect page", async () => {
   const src = (license) => ({ id: "gmail", name: "Gmail", desk: "mail", plugin: S.PRO_PLUGIN, collect: async () => ({ state: "closed", note: "x", license }) })
   const expired = await S.collectAll([src("expired")], {}, {})
-  assert.deepEqual(expired.desks[0].action, { label: "Renew Inkwell Pro", href: "inkwell-daily://desks" })
+  assert.deepEqual(expired.desks[0].action, { label: "Renew Inkwell Pro", href: "inkwell://desks" })
   assert.equal(expired.desks[0].license, "expired")
   const refused = await S.collectAll([src("refused")], {}, {})
-  assert.deepEqual(refused.desks[0].action, { label: "Check your Pro key", href: "inkwell-daily://desks" })
+  assert.deepEqual(refused.desks[0].action, { label: "Check your Pro key", href: "inkwell://desks" })
   const none = await S.collectAll([src(undefined)], {}, {})
   assert.equal(none.desks[0].action.label, "Connect Gmail")
   assert.equal(none.desks[0].license, "")
@@ -143,7 +143,7 @@ test("an older lifetime key's desks lead to the upgrade", async () => {
   const src = { id: "gmail", name: "Gmail", desk: "mail", plugin: S.PRO_PLUGIN, collect: async () => ({ state: "closed", license: "upgrade" }) }
   const out = await S.collectAll([src], {}, {})
   assert.equal(out.desks[0].license, "upgrade")
-  assert.deepEqual(out.desks[0].action, { label: "Upgrade Inkwell Pro", href: "inkwell-daily://desks" })
+  assert.deepEqual(out.desks[0].action, { label: "Upgrade Inkwell Pro", href: "inkwell://desks" })
   assert.equal(S.proAccepted(out.desks), false, "no Pro photo on a version the key doesn't cover")
 })
 

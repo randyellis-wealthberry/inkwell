@@ -252,7 +252,7 @@ test("Claude's prose is kept only where it adds no facts", () => {
 })
 
 test("commands go through argv, never a shell", () => {
-  assert.deepEqual(Model.buildCommand("/p/bin/inkwell-daily-build", "2026-10-14", true), ["/p/bin/inkwell-daily-build", "--date", "2026-10-14", "--prose"])
+  assert.deepEqual(Model.buildCommand("/p/bin/inkwell-build", "2026-10-14", true), ["/p/bin/inkwell-build", "--date", "2026-10-14", "--prose"])
   assert.deepEqual(Model.openCommand("/x/a b.html"), ["xdg-open", "/x/a b.html"])
   assert.equal(Model.toastCommand("Your paper is here", "x")[0], "omarchy-notification-send")
 })

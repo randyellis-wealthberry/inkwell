@@ -4,7 +4,7 @@
 
 var APP_NAME = "Inkwell"
 var STATE_DIR = "/.local/state/omarchy/daily"
-var DATA_DIR = "/.local/share/inkwell-daily"
+var DATA_DIR = "/.local/share/inkwell"
 
 var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 var MONTHS = ["January", "February", "March", "April", "May", "June", "July",

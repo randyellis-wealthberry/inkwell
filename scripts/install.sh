@@ -1,7 +1,7 @@
 #!/bin/sh
 # Inkwell installer for macOS and Linux.
 #
-#   curl -fsSL https://raw.githubusercontent.com/randyellis-wealthberry/inkwell-daily/main/scripts/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/randyellis-wealthberry/inkwell/main/scripts/install.sh | sh
 #
 # Options (when piped, pass them to sh):
 #   sh -s -- --hour 7 --no-open
@@ -15,7 +15,7 @@
 # Environment: INKWELL_VERSION, INKWELL_HOUR, INKWELL_REPO
 set -eu
 
-REPO="${INKWELL_REPO:-randyellis-wealthberry/inkwell-daily}"
+REPO="${INKWELL_REPO:-randyellis-wealthberry/inkwell}"
 VERSION="${INKWELL_VERSION:-}"
 HOUR="${INKWELL_HOUR:-5}"
 OPEN=1
@@ -24,7 +24,7 @@ UNINSTALL=0
 
 say()  { printf '%s\n' "$*"; }
 warn() { printf '%s\n' "$*" >&2; }
-die()  { warn "inkwell-daily: $*"; exit 1; }
+die()  { warn "inkwell: $*"; exit 1; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -39,7 +39,7 @@ while [ $# -gt 0 ]; do
       cat <<'EOF'
 Inkwell installer for macOS and Linux.
 
-  curl -fsSL https://raw.githubusercontent.com/randyellis-wealthberry/inkwell-daily/main/scripts/install.sh | sh -s -- [options]
+  curl -fsSL https://raw.githubusercontent.com/randyellis-wealthberry/inkwell/main/scripts/install.sh | sh -s -- [options]
 
 Options:
   --hour H       morning hour, 0-23 (default 5)
@@ -62,11 +62,11 @@ esac
 # ---- uninstall -------------------------------------------------------------------------
 
 if [ "$UNINSTALL" = "1" ]; then
-  if command -v inkwell-daily >/dev/null 2>&1; then
-    inkwell-daily uninstall || true
+  if command -v inkwell >/dev/null 2>&1; then
+    inkwell uninstall || true
   fi
   if command -v npm >/dev/null 2>&1; then
-    npm uninstall -g inkwell-daily >/dev/null 2>&1 || true
+    npm uninstall -g inkwell-paper >/dev/null 2>&1 || true
   fi
   say "Inkwell is off. Your editions were left in place."
   exit 0
@@ -126,7 +126,7 @@ fi
 # isn't, fall back to a per-user prefix rather than asking for a password.
 PREFIX="$(npm config get prefix 2>/dev/null || true)"
 if [ -n "$PREFIX" ] && [ ! -w "$PREFIX/lib/node_modules" ] 2>/dev/null; then
-  ALT="${XDG_DATA_HOME:-$HOME/.local/share}/inkwell-daily"
+  ALT="${XDG_DATA_HOME:-$HOME/.local/share}/inkwell"
   say "The global npm folder isn't writable; installing under $ALT instead."
   npm install -g --prefix "$ALT" "$SOURCE"
   BIN_DIR="$ALT/bin"
@@ -136,14 +136,14 @@ else
 fi
 
 # Make sure the command is reachable from a plain shell.
-if ! command -v inkwell-daily >/dev/null 2>&1; then
-  if [ -x "$BIN_DIR/inkwell-daily" ]; then
+if ! command -v inkwell >/dev/null 2>&1; then
+  if [ -x "$BIN_DIR/inkwell" ]; then
     if [ -d "$HOME/.local/bin" ] && case ":$PATH:" in *":$HOME/.local/bin:"*) true ;; *) false ;; esac; then
-      ln -sf "$BIN_DIR/inkwell-daily" "$HOME/.local/bin/inkwell-daily"
-      say "Linked inkwell-daily into $HOME/.local/bin."
+      ln -sf "$BIN_DIR/inkwell" "$HOME/.local/bin/inkwell"
+      say "Linked inkwell into $HOME/.local/bin."
     elif [ -w /usr/local/bin ]; then
-      ln -sf "$BIN_DIR/inkwell-daily" /usr/local/bin/inkwell-daily
-      say "Linked inkwell-daily into /usr/local/bin."
+      ln -sf "$BIN_DIR/inkwell" /usr/local/bin/inkwell
+      say "Linked inkwell into /usr/local/bin."
     else
       warn "Add this to your PATH: $BIN_DIR"
     fi
@@ -152,7 +152,7 @@ fi
 
 # ---- first edition and the morning run -------------------------------------------------
 
-INKWELL="$(command -v inkwell-daily 2>/dev/null || printf '%s' "$BIN_DIR/inkwell-daily")"
+INKWELL="$(command -v inkwell 2>/dev/null || printf '%s' "$BIN_DIR/inkwell")"
 
 if [ "$SCHEDULE" = "1" ]; then
   "$INKWELL" install --hour "$HOUR"
@@ -164,9 +164,9 @@ if "$INKWELL" build; then
     "$INKWELL" open || true
   fi
 else
-  warn "The first edition could not be set (are you offline?). Try: inkwell-daily build"
+  warn "The first edition could not be set (are you offline?). Try: inkwell build"
 fi
 
 say ""
-say "Inkwell is installed. Read it with: inkwell-daily open"
-say "Change the morning hour with: inkwell-daily install --hour 7"
+say "Inkwell is installed. Read it with: inkwell open"
+say "Change the morning hour with: inkwell install --hour 7"

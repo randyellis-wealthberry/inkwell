@@ -55,7 +55,7 @@ const MAIL = [
   { from: "Priya Natarajan <priya@northwind.example>", subject: "Contract redlines — can you look before Friday?", h: 22, m: 41, unread: true },
   { from: "Lemon Squeezy <noreply@lemonsqueezy.example>", subject: "New order: Inkwell Pro (Yearly)", h: 21, m: 5, unread: true },
   { from: "Marcus Bell <marcus@bellandco.example>", subject: "Re: Q1 planning deck", h: 19, m: 30, unread: false },
-  { from: "GitHub <notifications@github.example>", subject: "[inkwell-daily] PR #11 review requested", h: 18, m: 12, unread: true },
+  { from: "GitHub <notifications@github.example>", subject: "[inkwell] PR #11 review requested", h: 18, m: 12, unread: true },
   { from: "Dana Ortiz <dana@studio.example>", subject: "Photos from the offsite", h: 16, m: 47, unread: false },
   { from: "Stripe <receipts@stripe.example>", subject: "Your receipt from Fly.io", h: 15, m: 3, unread: false }
 ]

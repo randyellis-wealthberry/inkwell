@@ -49,11 +49,11 @@ function deskSet() {
   const daybook = section("daybook", "Calendar", "Yesterday's copy", "", "This edition was built without a network.",
     [{ time: "9:30", title: "Standup", detail: "#eng", tag: "Room 2" }])
   const desks = [
-    { id: "gmail", name: "Gmail", desk: "mail", state: "open", lastSet: "6:40 am", action: { label: "Manage Gmail", href: "inkwell-daily://desk?desk=gmail" }, section: mail },
-    { id: "slack", name: "Slack", desk: "city", state: "expired", lastSet: "Thursday, 6:12 am", action: { label: "Reconnect Slack", href: "inkwell-daily://desk?desk=slack" }, section: city },
-    { id: "notion", name: "Notion", desk: "notebook", state: "empty", lastSet: "Wednesday, 6:20 am", action: { label: "Open Notion", href: "inkwell-daily://desk?desk=notion" }, section: notebook },
-    { id: "basecamp", name: "Basecamp", desk: "project", state: "error", lastSet: "Saturday, 6:31 am", action: { label: "Retry Basecamp", href: "inkwell-daily://desk?desk=basecamp" }, section: project },
-    { id: "calendar", name: "Calendar", desk: "daybook", state: "offline", lastSet: "Saturday, 6:30 am", action: { label: "Manage Calendar", href: "inkwell-daily://desk?desk=calendar" }, section: daybook }
+    { id: "gmail", name: "Gmail", desk: "mail", state: "open", lastSet: "6:40 am", action: { label: "Manage Gmail", href: "inkwell://desk?desk=gmail" }, section: mail },
+    { id: "slack", name: "Slack", desk: "city", state: "expired", lastSet: "Thursday, 6:12 am", action: { label: "Reconnect Slack", href: "inkwell://desk?desk=slack" }, section: city },
+    { id: "notion", name: "Notion", desk: "notebook", state: "empty", lastSet: "Wednesday, 6:20 am", action: { label: "Open Notion", href: "inkwell://desk?desk=notion" }, section: notebook },
+    { id: "basecamp", name: "Basecamp", desk: "project", state: "error", lastSet: "Saturday, 6:31 am", action: { label: "Retry Basecamp", href: "inkwell://desk?desk=basecamp" }, section: project },
+    { id: "calendar", name: "Calendar", desk: "daybook", state: "offline", lastSet: "Saturday, 6:30 am", action: { label: "Manage Calendar", href: "inkwell://desk?desk=calendar" }, section: daybook }
   ]
   return { sections: [mail, city, notebook, project, daybook], desks, meter: [], classifieds: [] }
 }
@@ -518,8 +518,8 @@ test("a free paper prints the Pro banner: a buy button and a blurred example of 
   const html = renderEdition(ed)
   assert.ok(html.includes('class="pro-preview"'))
   assert.ok(html.includes("Your apps, in your paper."))
-  assert.match(html, /<a class="btn pro-btn" id="add-desks" href="inkwell-daily:\/\/desks"[^>]*>Get Inkwell Pro <span aria-hidden="true">→<\/span><\/a>/)
-  assert.ok(html.includes('data-paywall="inkwell-daily-pro"'))
+  assert.match(html, /<a class="btn pro-btn" id="add-desks" href="inkwell:\/\/desks"[^>]*>Get Inkwell Pro <span aria-hidden="true">→<\/span><\/a>/)
+  assert.ok(html.includes('data-paywall="inkwell-pro"'))
   for (const name of ["Gmail", "Slack", "Notion", "Google Calendar", "Basecamp"]) assert.ok(html.includes(name), name + " is named")
   // The table names each section by its account and says what prints.
   assert.ok(html.includes('class="pro-table"'))
@@ -544,7 +544,7 @@ test("a free paper prints the Pro banner: a buy button and a blurred example of 
 test("an ended subscription or a refused key brings the Pro notice back, saying which", () => {
   const expired = renderEdition(compose(gathering({ proInstalled: true, proLicense: "expired" })))
   assert.ok(expired.includes('class="pro-preview"'))
-  assert.ok(expired.includes('href="inkwell-daily://desks"') && expired.includes(">Renew Inkwell Pro <span aria-hidden=\"true\">→</span></a>"))
+  assert.ok(expired.includes('href="inkwell://desks"') && expired.includes(">Renew Inkwell Pro <span aria-hidden=\"true\">→</span></a>"))
   assert.ok(renderEdition(compose(gathering({ proInstalled: true, proLicense: "upgrade" }))).includes(">Upgrade Inkwell Pro <span aria-hidden=\"true\">→</span></a>"))
   assert.ok(renderEdition(compose(gathering({ proInstalled: true, proLicense: "refused" }))).includes(">Check your Pro key <span aria-hidden=\"true\">→</span></a>"))
   assert.ok(expired.includes("Your Pro subscription has ended"))
@@ -737,7 +737,7 @@ test("the free paper's web copy keeps the Pro preview", () => {
   assert.ok(web.includes("25+ integrations"))
   assert.ok(web.includes('<span class="btn pro-btn">Get Inkwell Pro <span aria-hidden="true">→</span></span>'), "the button is plain text on the public copy")
   assert.ok(web.includes('<span class="pro-tag">Example</span>'), "the example is marked on the public copy too")
-  assert.ok(!web.includes("inkwell-daily://desks"), "no link that only works on this Mac")
+  assert.ok(!web.includes("inkwell://desks"), "no link that only works on this Mac")
   assert.ok(!web.includes("pro:start"))
 })
 
@@ -834,13 +834,13 @@ test("the share card carries counts and the headline, never prompts, commits or 
   for (const s of g.sessions) for (const p of s.prompts) assert.ok(!card.includes(p.text.slice(0, 30)), "no prompt text")
   for (const d of g.desk || []) for (const c of d.commits) assert.ok(!card.includes(c.subject), "no commit subjects")
   assert.ok(!/secret contract|Mail from Ada/.test(card), "no plugin desks")
-  assert.ok(!/inkwell-daily:\/\/share/.test(card), "no share button on the card itself")
+  assert.ok(!/inkwell:\/\/share/.test(card), "no share button on the card itself")
 })
 
 test("the share button links to the app and stays off the web copy", () => {
   const { webCopy } = require("../lib/web.js")
   const html = renderEdition(compose(gathering()))
-  assert.match(html, /<a class="share" href="inkwell-daily:\/\/share\?date=2026-10-15"/)
+  assert.match(html, /<a class="share" href="inkwell:\/\/share\?date=2026-10-15"/)
   assert.ok(!/class="share"/.test(webCopy(html).html.replace(/\.share[^{]*\{[^}]*\}/g, "")))
 })
 

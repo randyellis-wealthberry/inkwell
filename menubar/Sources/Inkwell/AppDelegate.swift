@@ -31,6 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var detachMenuItem: NSMenuItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // The data folder may still carry its pre-2.0 name; move it before
+        // anything reads an edition or the Pro key.
+        InkwellPaths.migrateDataIfNeeded()
         NSApp.setActivationPolicy(.accessory)
         buildMainMenu()
 
@@ -174,18 +177,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    // The paper's good / bad buttons arrive as inkwell-daily:// links.
+    // The paper's good / bad buttons arrive as inkwell:// links.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             if let rating = PortraitRating(url: url) { model.ratePortrait(rating) }
             if let request = ShareRequest(url: url) { model.share(request) }
             if let request = DeskRequest(url: url) {
                 openDesk(request)
-            } else if url.scheme == "inkwell-daily", url.host == "desks" {
+            } else if url.isInkwellLink, url.host == "desks" {
                 openDesk(nil)
-            } else if url.scheme == "inkwell-daily", url.host == "pro" {
+            } else if url.isInkwellLink, url.host == "pro" {
                 showSettings(.pro)
-            } else if url.scheme == "inkwell-daily", url.host == "paper-ready" {
+            } else if url.isInkwellLink, url.host == "paper-ready" {
                 let test = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                     .queryItems?.contains { $0.name == "test" } ?? false
                 if test {
@@ -397,7 +400,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openHelp() {
-        guard let url = URL(string: "https://github.com/randyellis-wealthberry/inkwell-daily#readme") else { return }
+        guard let url = URL(string: "https://github.com/randyellis-wealthberry/inkwell#readme") else { return }
         NSWorkspace.shared.open(url)
     }
 

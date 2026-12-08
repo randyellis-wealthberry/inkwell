@@ -1,6 +1,6 @@
 import Foundation
 
-/// A desk action from the paper: `inkwell-daily://desk?desk=gmail&action=reconnect`.
+/// A desk action from the paper: `inkwell://desk?desk=gmail&action=reconnect`.
 /// Only the five known desks and four known actions get through, so a link in
 /// a published page cannot open anything else.
 public struct DeskRequest: Equatable, Sendable {
@@ -8,7 +8,7 @@ public struct DeskRequest: Equatable, Sendable {
     public let action: String
 
     public init?(url: URL) {
-        guard url.scheme == "inkwell-daily", url.host == "desk",
+        guard url.isInkwellLink, url.host == "desk",
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         let items = components.queryItems ?? []
         guard let raw = items.first(where: { $0.name == "desk" })?.value?.lowercased(),

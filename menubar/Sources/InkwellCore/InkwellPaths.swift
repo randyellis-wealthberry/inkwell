@@ -10,7 +10,22 @@ public enum InkwellPaths {
         if let override = ProcessInfo.processInfo.environment["INKWELL_DATA_DIR"], !override.isEmpty {
             return URL(fileURLWithPath: override, isDirectory: true)
         }
-        return home.appendingPathComponent("Library/Application Support/InkwellDaily", isDirectory: true)
+        return home.appendingPathComponent("Library/Application Support/Inkwell", isDirectory: true)
+    }
+
+    /// Until 2.0 the folder was InkwellDaily. Move it once, so editions, the
+    /// read ledger and pro.json survive the rename. Safe on every launch: it
+    /// does nothing once the new folder exists, or when a profile overrides it.
+    public static func migrateDataIfNeeded(
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManager: FileManager = .default
+    ) {
+        guard ProcessInfo.processInfo.environment["INKWELL_DATA_DIR"]?.isEmpty ?? true else { return }
+        let new = dataDirectory(home: home)
+        guard !fileManager.fileExists(atPath: new.path) else { return }
+        let old = home.appendingPathComponent("Library/Application Support/InkwellDaily", isDirectory: true)
+        guard fileManager.fileExists(atPath: old.path) else { return }
+        try? fileManager.moveItem(at: old, to: new)
     }
 
     public static func indexFile(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
@@ -25,9 +40,9 @@ public enum InkwellPaths {
         dataDirectory(home: home).appendingPathComponent("config.json")
     }
 
-    /// The Pro license, kept apart from config.json because `inkwell-daily
+    /// The Pro license, kept apart from config.json because `inkwell
     /// config` prints that file and people paste the output into bug reports.
-    /// `inkwell-daily pro activate` writes the same file.
+    /// `inkwell pro activate` writes the same file.
     public static func proFile(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
         dataDirectory(home: home).appendingPathComponent("pro.json")
     }
@@ -44,8 +59,8 @@ public enum InkwellPaths {
 
     /// Absolute paths a GUI app can use without a login shell's PATH.
     public static let standardCLIPaths = [
-        "/opt/homebrew/bin/inkwell-daily",
-        "/usr/local/bin/inkwell-daily",
+        "/opt/homebrew/bin/inkwell",
+        "/usr/local/bin/inkwell",
     ]
 
     public static func cliCandidates(
@@ -61,13 +76,13 @@ public enum InkwellPaths {
 
         paths.append(contentsOf: fixedPaths)
         paths.append(contentsOf: [
-            home.appendingPathComponent(".local/bin/inkwell-daily").path,
-            home.appendingPathComponent("Developer/inkwell-daily/bin/inkwell-daily").path,
+            home.appendingPathComponent(".local/bin/inkwell").path,
+            home.appendingPathComponent("Developer/inkwell/bin/inkwell").path,
         ])
 
         // A brew shell may have another prefix on PATH.
         for directory in (environment["PATH"] ?? "").split(separator: ":") {
-            paths.append(URL(fileURLWithPath: String(directory)).appendingPathComponent("inkwell-daily").path)
+            paths.append(URL(fileURLWithPath: String(directory)).appendingPathComponent("inkwell").path)
         }
 
         var seen = Set<String>()

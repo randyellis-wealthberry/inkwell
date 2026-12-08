@@ -7,17 +7,17 @@
 # The tap repository must be named `homebrew-<something>`; with the default
 # name `homebrew-tap`, users install with:
 #
-#   brew install randyellis-wealthberry/tap/inkwell-daily
+#   brew install randyellis-wealthberry/tap/inkwell
 set -eu
 
 VERSION="${1:-}"
 [ -n "$VERSION" ] || { printf 'usage: %s VERSION (for example 1.0.0)\n' "$0" >&2; exit 2; }
 case "$VERSION" in v*) VERSION="${VERSION#v}" ;; esac
 
-REPO="${INKWELL_REPO:-randyellis-wealthberry/inkwell-daily}"
+REPO="${INKWELL_REPO:-randyellis-wealthberry/inkwell}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-TEMPLATE="$ROOT/packaging/homebrew/inkwell-daily.rb.in"
-OUT="${HOMEBREW_TAP_DIR:-$ROOT/dist/homebrew}/Formula/inkwell-daily.rb"
+TEMPLATE="$ROOT/packaging/homebrew/inkwell.rb.in"
+OUT="${HOMEBREW_TAP_DIR:-$ROOT/dist/homebrew}/Formula/inkwell.rb"
 TARBALL="https://github.com/$REPO/archive/refs/tags/v$VERSION.tar.gz"
 
 printf 'Checksumming %s\n' "$TARBALL"
@@ -28,5 +28,5 @@ sed -e "s/__VERSION__/$VERSION/g" -e "s/__SHA256__/$SHA256/g" "$TEMPLATE" > "$OU
 printf 'Wrote %s\n' "$OUT"
 
 if [ -n "${HOMEBREW_TAP_DIR:-}" ]; then
-  printf 'Commit and push it from %s:\n  git add Formula/inkwell-daily.rb && git commit -m "inkwell-daily %s" && git push\n' "$HOMEBREW_TAP_DIR" "$VERSION"
+  printf 'Commit and push it from %s:\n  git add Formula/inkwell.rb && git commit -m "inkwell %s" && git push\n' "$HOMEBREW_TAP_DIR" "$VERSION"
 fi

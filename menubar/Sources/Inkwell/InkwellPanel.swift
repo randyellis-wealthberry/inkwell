@@ -791,7 +791,7 @@ struct InkwellPanelView: View {
                 .help(error)
         }
         if model.cliURL == nil {
-            LeaderRow(title: "Locate the inkwell-daily command…", key: "", action: actions.chooseCLI)
+            LeaderRow(title: "Locate the inkwell command…", key: "", action: actions.chooseCLI)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 6)
         }

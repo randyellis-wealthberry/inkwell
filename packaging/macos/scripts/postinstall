@@ -2,11 +2,11 @@
 # Runs as root after the payload is in place. Sets up the morning run for the
 # person at the console, then sets and opens the first edition. If nobody is
 # logged in (CI, a server, a remote install) it does nothing: the command is
-# installed and the user can run `inkwell-daily install` later.
+# installed and the user can run `inkwell install` later.
 
 set -u
 
-BIN=/usr/local/bin/inkwell-daily
+BIN=/usr/local/bin/inkwell
 [ -x "$BIN" ] || exit 0
 
 CONSOLE_USER="$(stat -f '%Su' /dev/console 2>/dev/null || true)"

@@ -30,7 +30,7 @@ test("the paper and its web copy are private under a umask of 022, and old files
 
     const env = Object.assign({}, process.env, { HOME: home, XDG_DATA_HOME: "" })
     const run = "umask 022 && node \"$1\" build --offline --date 2026-10-14 >/dev/null && node \"$1\" publish --dry-run >/dev/null"
-    execFileSync("sh", ["-c", run, "sh", path.join(BIN, "inkwell-daily.js")], { env: env, timeout: 60000 })
+    execFileSync("sh", ["-c", run, "sh", path.join(BIN, "inkwell.js")], { env: env, timeout: 60000 })
 
     const all = modes(data, [[data, true, fs.statSync(data).mode & 0o777]])
     for (const want of ["editions/2026-10-14.html", "editions/2026-10-14.json", "editions/index.html", "editions.json", "latest.html", "web/index.html", "web/img"]) {

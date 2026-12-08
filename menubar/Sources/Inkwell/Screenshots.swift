@@ -6,7 +6,7 @@ import AppKit
 /// capture would be soft. Instead the window's view is asked to draw into a
 /// bitmap rep twice its size, which is the same layout at twice the density.
 ///
-///     INKWELL_DATA_DIR=/tmp/inkwell-demo InkwellDaily --screenshots /tmp/shots
+///     INKWELL_DATA_DIR=/tmp/inkwell-demo Inkwell --screenshots /tmp/shots
 ///
 /// Nothing here runs unless that argument is passed.
 enum Screenshots {

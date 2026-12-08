@@ -1,6 +1,6 @@
 # Inkwell installer for Windows.
 #
-#   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/randyellis-wealthberry/inkwell-daily/main/scripts/install.ps1 | iex"
+#   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/randyellis-wealthberry/inkwell/main/scripts/install.ps1 | iex"
 #
 # Options after the script block are not supported through `iex`; set the
 # environment variables instead:
@@ -12,14 +12,14 @@
 
 $ErrorActionPreference = "Stop"
 
-$Repo = if ($env:INKWELL_REPO) { $env:INKWELL_REPO } else { "randyellis-wealthberry/inkwell-daily" }
+$Repo = if ($env:INKWELL_REPO) { $env:INKWELL_REPO } else { "randyellis-wealthberry/inkwell" }
 $Version = $env:INKWELL_VERSION
 $Hour = if ($env:INKWELL_HOUR) { [int]$env:INKWELL_HOUR } else { 5 }
 $NoOpen = $env:INKWELL_NO_OPEN -eq "1"
 $NoSchedule = $env:INKWELL_NO_SCHEDULE -eq "1"
 
 function Say($text) { Write-Host $text }
-function Fail($text) { Write-Error "inkwell-daily: $text"; exit 1 }
+function Fail($text) { Write-Error "inkwell: $text"; exit 1 }
 
 if ($Hour -lt 0 -or $Hour -gt 23) { Fail "INKWELL_HOUR must be 0-23" }
 
@@ -44,7 +44,7 @@ if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
 
 if (-not $Version) {
   try {
-    $Release = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "inkwell-daily-installer" }
+    $Release = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "inkwell-installer" }
     $Version = $Release.tag_name
   } catch {}
 }
@@ -61,20 +61,20 @@ if ($Version) {
 & npm install -g $Source
 if ($LASTEXITCODE -ne 0) { Fail "npm install failed." }
 
-if (-not (Get-Command inkwell-daily -ErrorAction SilentlyContinue)) {
+if (-not (Get-Command inkwell -ErrorAction SilentlyContinue)) {
   $Prefix = (& npm config get prefix).Trim()
   $env:Path = "$Prefix;$env:Path"
 }
 
 if ($NoSchedule -eq $false) {
-  & inkwell-daily install --hour $Hour
-  if ($LASTEXITCODE -ne 0) { Write-Warning "The morning schedule was not set; run: inkwell-daily install" }
+  & inkwell install --hour $Hour
+  if ($LASTEXITCODE -ne 0) { Write-Warning "The morning schedule was not set; run: inkwell install" }
 }
 
 Say "Setting yesterday's edition..."
-& inkwell-daily build
-if ($LASTEXITCODE -eq 0 -and -not $NoOpen) { & inkwell-daily open }
+& inkwell build
+if ($LASTEXITCODE -eq 0 -and -not $NoOpen) { & inkwell open }
 
 Say ""
-Say "Inkwell is installed. Read it with: inkwell-daily open"
-Say "Change the morning hour with: inkwell-daily install --hour 7"
+Say "Inkwell is installed. Read it with: inkwell open"
+Say "Change the morning hour with: inkwell install --hour 7"

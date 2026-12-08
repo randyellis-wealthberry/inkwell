@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Build a single self-contained `inkwell-daily` executable with Node's
+// Build a single self-contained `inkwell` executable with Node's
 // single-executable application support (SEA).
 //
 //   npm run bundle                 build for the machine you're on
 //   NODE_BINARY=/path/to/node ...  build with a downloaded Node of the same
 //                                  version for another CPU (release builds)
 //
-// The executable is written to dist/standalone/inkwell-daily (or .exe). It
+// The executable is written to dist/standalone/inkwell (or .exe). It
 // needs no Node install, no node_modules, and no package.json.
 
 "use strict"
@@ -20,12 +20,12 @@ import { inject } from "postject"
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 const OUT = path.join(ROOT, "dist", "standalone")
-const BUNDLE = path.join(OUT, "inkwell-daily.cjs")
-const BLOB = path.join(OUT, "inkwell-daily.blob")
+const BUNDLE = path.join(OUT, "inkwell.cjs")
+const BLOB = path.join(OUT, "inkwell.blob")
 const CONFIG = path.join(OUT, "sea-config.json")
 const SENTINEL = "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2"
 const IS_WIN = process.platform === "win32"
-const BINARY = path.join(OUT, "inkwell-daily" + (IS_WIN ? ".exe" : ""))
+const BINARY = path.join(OUT, "inkwell" + (IS_WIN ? ".exe" : ""))
 
 function run(cmd, args, opts) {
   return execFileSync(cmd, args, Object.assign({ stdio: "inherit" }, opts || {}))
@@ -46,7 +46,7 @@ async function main() {
   fs.mkdirSync(OUT, { recursive: true })
 
   await esbuild.build({
-    entryPoints: [path.join(ROOT, "bin", "inkwell-daily.js")],
+    entryPoints: [path.join(ROOT, "bin", "inkwell.js")],
     bundle: true,
     platform: "node",
     format: "cjs",

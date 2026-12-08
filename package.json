@@ -1,16 +1,16 @@
 {
-  "name": "inkwell-daily",
-  "version": "1.5.1",
+  "name": "inkwell-paper",
+  "version": "2.0.0",
   "description": "A morning newspaper about yesterday's agent work and commits, set from your own machine. macOS and Windows.",
   "license": "MIT",
   "author": "Randy Ellis",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/randyellis-wealthberry/inkwell-daily.git"
+    "url": "git+https://github.com/randyellis-wealthberry/inkwell.git"
   },
-  "homepage": "https://github.com/randyellis-wealthberry/inkwell-daily#readme",
+  "homepage": "https://github.com/randyellis-wealthberry/inkwell#readme",
   "bugs": {
-    "url": "https://github.com/randyellis-wealthberry/inkwell-daily/issues"
+    "url": "https://github.com/randyellis-wealthberry/inkwell/issues"
   },
   "keywords": [
     "inkwell",
@@ -23,7 +23,7 @@
     "weather"
   ],
   "bin": {
-    "inkwell-daily": "bin/inkwell-daily.js"
+    "inkwell": "bin/inkwell.js"
   },
   "files": [
     "bin",

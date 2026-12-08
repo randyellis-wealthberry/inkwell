@@ -3,7 +3,7 @@
 Inkwell Pro's five desks, read through [Composio](https://composio.dev) and returned already shaped for the paper.
 
 ```
-inkwell-daily  →  inkwell-pro  →  this service  →  Composio  →  Gmail, Slack,…
+inkwell  →  inkwell-pro  →  this service  →  Composio  →  Gmail, Slack,…
    (paper)        (plugin)        (holds the key)   (sessions)    (the user's own accounts)
 ```
 
@@ -68,7 +68,7 @@ curl -s -H "Authorization: Bearer $LICENSE" \
 
 `/status` and `/connect` are the contract `menubar/Sources/InkwellCore/HostedDeskClient.swift` already speaks, and `server/test/router.test.js` mirrors the Swift tests. Change one and change the other.
 
-Every desk answers with the shape `inkwell-daily`'s `lib/sources.js` already cleans:
+Every desk answers with the shape `inkwell`'s `lib/sources.js` already cleans:
 
 ```json
 {
@@ -81,7 +81,7 @@ Every desk answers with the shape `inkwell-daily`'s `lib/sources.js` already cle
 }
 ```
 
-A `closed` or `expired` desk carries an `action` whose `href` is Composio's own Connect Link. The plugin's `safeHref` only lets `https://` and `inkwell-daily://` through, so nothing else can be clicked from a desk.
+A `closed` or `expired` desk carries an `action` whose `href` is Composio's own Connect Link. The plugin's `safeHref` only lets `https://` and `inkwell://` through, so nothing else can be clicked from a desk.
 
 ## What the session may do
 

@@ -6,7 +6,7 @@ set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MENUBAR="$ROOT/menubar"
 APP_NAME="Inkwell"
-EXECUTABLE="InkwellDaily"
+EXECUTABLE="Inkwell"
 CONFIG="${CONFIGURATION:-release}"
 VERSION="$(node -p 'require(process.argv[1]).version' "$ROOT/package.json")"
 BUILD="$(date +%Y%m%d%H%M)"

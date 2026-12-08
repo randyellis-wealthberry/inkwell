@@ -367,7 +367,7 @@ struct SettingsView: View {
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("inkwell-daily was not found.")
+                Text("inkwell was not found.")
                     .font(PaperType.serif(12))
                     .foregroundStyle(Paper.stamp)
             }
@@ -375,10 +375,10 @@ struct SettingsView: View {
                 Button {
                     model.chooseCLI()
                 } label: {
-                    LeaderLabel(title: "Choose the inkwell-daily command…", key: "›")
+                    LeaderLabel(title: "Choose the inkwell command…", key: "›")
                 }
                 .buttonStyle(LeaderButtonStyle())
-                .accessibilityLabel("Choose the inkwell-daily command")
+                .accessibilityLabel("Choose the inkwell command")
             }
         }
     }

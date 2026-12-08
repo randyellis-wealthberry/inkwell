@@ -78,7 +78,7 @@ func locatesCLI() throws {
 
     let bin = home.appendingPathComponent(".local/bin", isDirectory: true)
     try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-    let command = bin.appendingPathComponent("inkwell-daily")
+    let command = bin.appendingPathComponent("inkwell")
     try "#!/bin/sh\n".write(to: command, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: command.path)
 
@@ -101,44 +101,44 @@ func explicitCommandWins() throws {
 
 @Test("A portrait link carries only an exact verdict and date")
 func portraitRatingLinks() {
-    let good = PortraitRating(url: URL(string: "inkwell-daily://portrait?verdict=good&date=2026-11-06")!)
+    let good = PortraitRating(url: URL(string: "inkwell://portrait?verdict=good&date=2026-11-06")!)
     #expect(good?.arguments == ["portrait", "good", "2026-11-06"])
-    #expect(PortraitRating(url: URL(string: "inkwell-daily://portrait?verdict=bad&date=2026-11-06")!)?.verdict == "bad")
-    #expect(PortraitRating(url: URL(string: "inkwell-daily://portrait?verdict=test&date=2026-11-06")!) == nil)
-    #expect(PortraitRating(url: URL(string: "inkwell-daily://portrait?verdict=good&date=--help")!) == nil)
-    #expect(PortraitRating(url: URL(string: "inkwell-daily://other?verdict=good&date=2026-11-06")!) == nil)
+    #expect(PortraitRating(url: URL(string: "inkwell://portrait?verdict=bad&date=2026-11-06")!)?.verdict == "bad")
+    #expect(PortraitRating(url: URL(string: "inkwell://portrait?verdict=test&date=2026-11-06")!) == nil)
+    #expect(PortraitRating(url: URL(string: "inkwell://portrait?verdict=good&date=--help")!) == nil)
+    #expect(PortraitRating(url: URL(string: "inkwell://other?verdict=good&date=2026-11-06")!) == nil)
     #expect(PortraitRating(url: URL(string: "https://portrait?verdict=good&date=2026-11-06")!) == nil)
 }
 
 @Test("A share link carries only a real date")
 func shareLinks() {
-    #expect(ShareRequest(url: URL(string: "inkwell-daily://share?date=2026-11-06")!)?.date == "2026-11-06")
-    #expect(ShareRequest(url: URL(string: "inkwell-daily://share?date=../../etc")!) == nil)
-    #expect(ShareRequest(url: URL(string: "inkwell-daily://portrait?date=2026-11-06")!) == nil)
-    #expect(PortraitRating(url: URL(string: "inkwell-daily://share?date=2026-11-06")!) == nil)
+    #expect(ShareRequest(url: URL(string: "inkwell://share?date=2026-11-06")!)?.date == "2026-11-06")
+    #expect(ShareRequest(url: URL(string: "inkwell://share?date=../../etc")!) == nil)
+    #expect(ShareRequest(url: URL(string: "inkwell://portrait?date=2026-11-06")!) == nil)
+    #expect(PortraitRating(url: URL(string: "inkwell://share?date=2026-11-06")!) == nil)
 }
 
 @Test("A desk link carries only a known desk and action")
 func deskLinks() {
-    let manage = DeskRequest(url: URL(string: "inkwell-daily://desk?desk=gmail")!)
+    let manage = DeskRequest(url: URL(string: "inkwell://desk?desk=gmail")!)
     #expect(manage?.desk == "gmail")
     #expect(manage?.slug == "gmail")
     #expect(manage?.action == "manage")
     #expect(manage?.name == "Gmail · The Mail Bag")
     #expect(manage?.instruction.contains("Integrations page") == true)
 
-    let reconnect = DeskRequest(url: URL(string: "inkwell-daily://desk?desk=slack&action=reconnect")!)
+    let reconnect = DeskRequest(url: URL(string: "inkwell://desk?desk=slack&action=reconnect")!)
     #expect(reconnect?.desk == "slack")
     #expect(reconnect?.action == "reconnect")
     #expect(reconnect?.name == "Slack · The City")
 
     // The paper's card is named for Composio's toolkit, not our slot.
-    #expect(DeskRequest(url: URL(string: "inkwell-daily://desk?desk=calendar")!)?.slug == "googlecalendar")
-    #expect(DeskRequest(url: URL(string: "inkwell-daily://desk?desk=project")!)?.slug == "basecamp")
+    #expect(DeskRequest(url: URL(string: "inkwell://desk?desk=calendar")!)?.slug == "googlecalendar")
+    #expect(DeskRequest(url: URL(string: "inkwell://desk?desk=project")!)?.slug == "basecamp")
 
-    #expect(DeskRequest(url: URL(string: "inkwell-daily://desk?desk=mail&action=manage")!)?.desk == "gmail", "the slot id maps to the product")
-    #expect(DeskRequest(url: URL(string: "inkwell-daily://desk?desk=../../etc")!) == nil)
-    #expect(DeskRequest(url: URL(string: "inkwell-daily://desk?desk=gmail&action=drop")!) == nil)
+    #expect(DeskRequest(url: URL(string: "inkwell://desk?desk=mail&action=manage")!)?.desk == "gmail", "the slot id maps to the product")
+    #expect(DeskRequest(url: URL(string: "inkwell://desk?desk=../../etc")!) == nil)
+    #expect(DeskRequest(url: URL(string: "inkwell://desk?desk=gmail&action=drop")!) == nil)
     #expect(DeskRequest(url: URL(string: "https://desk?desk=gmail")!) == nil)
 }
 

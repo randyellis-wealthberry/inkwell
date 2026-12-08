@@ -7,25 +7,25 @@
 # Without SIGN_IDENTITY the .pkg is unsigned and Gatekeeper will warn when it
 # is opened. Signing and notarizing need an Apple Developer account:
 #
-#   xcrun notarytool submit dist/macos/InkwellDaily-X.Y.Z.pkg \
+#   xcrun notarytool submit dist/macos/Inkwell-X.Y.Z.pkg \
 #     --keychain-profile inkwell --wait
-#   xcrun stapler staple dist/macos/InkwellDaily-X.Y.Z.pkg
+#   xcrun stapler staple dist/macos/Inkwell-X.Y.Z.pkg
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="$(node -p 'require(process.argv[1]).version' "$ROOT/package.json")"
-BINARY="$ROOT/dist/standalone/inkwell-daily"
+BINARY="$ROOT/dist/standalone/inkwell"
 APP="$ROOT/dist/macos/Inkwell.app"
 OUT="$ROOT/dist/macos"
 WORK="$OUT/work"
-PKG="$OUT/InkwellDaily-$VERSION.pkg"
-DMG="$OUT/InkwellDaily-$VERSION.dmg"
+PKG="$OUT/Inkwell-$VERSION.pkg"
+DMG="$OUT/Inkwell-$VERSION.dmg"
 case "$(uname -m)" in
   arm64)  MENUBAR_ARCH="macos-arm64" ;;
   x86_64) MENUBAR_ARCH="macos-x64" ;;
   *)      MENUBAR_ARCH="macos-$(uname -m)" ;;
 esac
-MENUBAR_ZIP="$OUT/InkwellDaily-menubar-$MENUBAR_ARCH.zip"
+MENUBAR_ZIP="$OUT/Inkwell-menubar-$MENUBAR_ARCH.zip"
 
 [ -x "$BINARY" ] || { printf 'Build the standalone binary first: npm run bundle\n' >&2; exit 1; }
 
@@ -36,14 +36,14 @@ ditto -c -k --norsrc --noextattr --keepParent "$APP" "$MENUBAR_ZIP"
 rm -rf "$WORK"
 mkdir -p "$WORK/root/usr/local/bin" "$WORK/root/Applications" "$WORK/dmg"
 
-install -m 0755 "$BINARY" "$WORK/root/usr/local/bin/inkwell-daily"
+install -m 0755 "$BINARY" "$WORK/root/usr/local/bin/inkwell"
 ditto "$APP" "$WORK/root/Applications/Inkwell.app"
 # Without this, pkgbuild turns extended attributes into `._` payload files.
 xattr -cr "$WORK/root" 2>/dev/null || true
 
 pkgbuild \
   --root "$WORK/root" \
-  --identifier com.wealthberrylabs.inkwell-daily \
+  --identifier com.wealthberrylabs.inkwell \
   --version "$VERSION" \
   --scripts "$ROOT/packaging/macos/scripts" \
   --install-location / \

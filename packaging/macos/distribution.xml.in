@@ -7,12 +7,12 @@
   <conclusion file="conclusion.html" mime-type="text/html"/>
   <choices-outline>
     <line choice="default">
-      <line choice="com.wealthberrylabs.inkwell-daily"/>
+      <line choice="com.wealthberrylabs.inkwell"/>
     </line>
   </choices-outline>
   <choice id="default"/>
-  <choice id="com.wealthberrylabs.inkwell-daily" visible="false">
-    <pkg-ref id="com.wealthberrylabs.inkwell-daily"/>
+  <choice id="com.wealthberrylabs.inkwell" visible="false">
+    <pkg-ref id="com.wealthberrylabs.inkwell"/>
   </choice>
-  <pkg-ref id="com.wealthberrylabs.inkwell-daily" version="__VERSION__">component.pkg</pkg-ref>
+  <pkg-ref id="com.wealthberrylabs.inkwell" version="__VERSION__">component.pkg</pkg-ref>
 </installer-gui-script>

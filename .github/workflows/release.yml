@@ -61,19 +61,19 @@ jobs:
       - name: Package (macOS and Linux)
         if: runner.os != 'Windows'
         shell: bash
-        run: tar -czf "inkwell-daily-${{ matrix.platform }}.tar.gz" -C dist/standalone inkwell-daily
+        run: tar -czf "inkwell-${{ matrix.platform }}.tar.gz" -C dist/standalone inkwell
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive -Path dist/standalone/inkwell-daily.exe -DestinationPath "inkwell-daily-${{ matrix.platform }}.zip"
+        run: Compress-Archive -Path dist/standalone/inkwell.exe -DestinationPath "inkwell-${{ matrix.platform }}.zip"
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}
           path: |
-            inkwell-daily-${{ matrix.platform }}.tar.gz
-            inkwell-daily-${{ matrix.platform }}.zip
+            inkwell-${{ matrix.platform }}.tar.gz
+            inkwell-${{ matrix.platform }}.zip
           if-no-files-found: ignore
 
   macos-pkg:
@@ -98,7 +98,7 @@ jobs:
       - name: Rename the installer for its CPU
         run: |
           cd dist/macos
-          for f in InkwellDaily-*.pkg InkwellDaily-*.dmg; do
+          for f in Inkwell-*.pkg Inkwell-*.dmg; do
             mv "$f" "${f%.*}-${{ matrix.platform }}.${f##*.}"
           done
 
@@ -144,6 +144,6 @@ jobs:
           cd tap
           git config user.name "inkwell-release"
           git config user.email "actions@github.com"
-          git add Formula/inkwell-daily.rb
-          git commit -m "inkwell-daily ${VERSION}" || true
+          git add Formula/inkwell.rb
+          git commit -m "inkwell ${VERSION}" || true
           git push

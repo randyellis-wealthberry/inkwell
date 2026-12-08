@@ -1,6 +1,6 @@
 # Anonymous performance data
 
-Inkwell can send a small, anonymous summary of how the app runs. It is **off** unless you turn it on in **Settings ▸ Privacy** (or run `inkwell-daily telemetry on --accept`). This page says exactly what is sent and what is not.
+Inkwell can send a small, anonymous summary of how the app runs. It is **off** unless you turn it on in **Settings ▸ Privacy** (or run `inkwell telemetry on --accept`). This page says exactly what is sent and what is not.
 
 ## What we collect
 
@@ -31,11 +31,11 @@ Aggregate counts are kept for up to 12 months. Because the data contains no iden
 
 ## Your choices
 
-Turning this on is your consent. You can withdraw it at any time in Settings or with `inkwell-daily telemetry off`. `inkwell-daily telemetry show` prints the exact payload before it leaves your machine.
+Turning this on is your consent. You can withdraw it at any time in Settings or with `inkwell telemetry off`. `inkwell telemetry show` prints the exact payload before it leaves your machine.
 
 ## Legal
 
-We do not sell, rent, trade, or share this data with advertisers or data brokers. It is processed by our hosting provider only to receive and count events, under a data-processing agreement. If you are in the EEA or UK, our legal basis is your consent (GDPR Article 6(1)(a)), which you may withdraw at any time. If you are in California, we do not sell or share personal information as defined by the CCPA/CPRA. The data is not used for profiling, automated decision-making, or advertising. The service is not directed at children under 13. We may update this disclosure; material changes will be shown in the app and require you to opt in again. Questions or requests: open an issue at github.com/randyellis-wealthberry/inkwell-daily, or use the contact in the About panel.
+We do not sell, rent, trade, or share this data with advertisers or data brokers. It is processed by our hosting provider only to receive and count events, under a data-processing agreement. If you are in the EEA or UK, our legal basis is your consent (GDPR Article 6(1)(a)), which you may withdraw at any time. If you are in California, we do not sell or share personal information as defined by the CCPA/CPRA. The data is not used for profiling, automated decision-making, or advertising. The service is not directed at children under 13. We may update this disclosure; material changes will be shown in the app and require you to opt in again. Questions or requests: open an issue at github.com/randyellis-wealthberry/inkwell, or use the contact in the About panel.
 
 **Effective 7 December 2026 · Version 1.0**
 

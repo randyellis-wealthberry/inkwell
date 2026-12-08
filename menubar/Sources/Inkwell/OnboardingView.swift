@@ -194,7 +194,7 @@ struct OnboardingView: View {
                     InkActionButton(title: "Set my first paper") { startFirstPaper() }
                         .disabled(model.cliURL == nil)
                     if model.cliURL == nil {
-                        Text("The inkwell-daily command wasn't found. You can set it in Settings.")
+                        Text("The inkwell command wasn't found. You can set it in Settings.")
                             .font(PaperType.serif(11.5).italic())
                             .foregroundStyle(Paper.stamp)
                     } else if let error = model.lastError {
