@@ -94,19 +94,20 @@ struct OnboardingView: View {
                 sourceRow("Claude Code", count: info?.claude, noun: "session")
                 sourceRow("Codex", count: info?.codex, noun: "session")
                 sourceRow("OpenCode", count: info?.opencode, noun: "record")
-                sourceRow("Git", count: info?.repos, noun: "repo with commits")
+                sourceRow("Git", count: info?.repos, noun: "repo with commits", many: "repos with commits")
                 sourceRow("Weather", text: place.isEmpty ? "Automatic" : place)
             }
             .padding(.top, 4)
         }
     }
 
-    private func sourceRow(_ name: String, count: Int? = nil, noun: String = "", text: String? = nil) -> some View {
+    private func sourceRow(_ name: String, count: Int? = nil, noun: String = "", many: String? = nil, text: String? = nil) -> some View {
         let found = text != nil || (count ?? 0) > 0
         let detail: String = {
             if let text { return text }
             let n = count ?? 0
-            return n > 0 ? "\(n) \(noun)\(n == 1 ? "" : "s")" : "not found"
+            guard n > 0 else { return "not found" }
+            return "\(n) " + (n == 1 ? noun : (many ?? noun + "s"))
         }()
         return HStack(spacing: 10) {
             Image(systemName: found ? "checkmark.circle.fill" : "circle.dashed")

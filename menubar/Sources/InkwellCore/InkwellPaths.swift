@@ -5,7 +5,12 @@ public enum InkwellPaths {
     public static func dataDirectory(
         home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> URL {
-        home.appendingPathComponent("Library/Application Support/InkwellDaily", isDirectory: true)
+        // A test or a screenshot run can point the app at a profile of its
+        // own, so it never reads or writes the reader's editions.
+        if let override = ProcessInfo.processInfo.environment["INKWELL_DATA_DIR"], !override.isEmpty {
+            return URL(fileURLWithPath: override, isDirectory: true)
+        }
+        return home.appendingPathComponent("Library/Application Support/InkwellDaily", isDirectory: true)
     }
 
     public static func indexFile(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {

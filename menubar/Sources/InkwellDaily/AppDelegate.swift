@@ -69,6 +69,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !model.onboarded {
             DispatchQueue.main.async { self.showOnboarding() }
         }
+        if let directory = Screenshots.requestedDirectory {
+            Task { @MainActor in await runScreenshots(into: directory) }
+        }
+    }
+
+    /// Walks every surface the marketing page shows, captures each at 2×, and
+    /// quits. Only runs with `--screenshots <dir>`.
+    private func runScreenshots(into directory: URL) async {
+        func wait(_ ms: UInt64 = 800) async {
+            try? await Task.sleep(nanoseconds: ms * 1_000_000)
+        }
+
+        panel.present()
+        await wait(1100)
+        if let window = NSApp.windows.first(where: { $0 is InkwellPanelWindow }) {
+            Screenshots.capture(window, as: "menu-bar-panel", into: directory)
+        }
+        panel.close()
+        await wait(500)
+
+        panel.detach()
+        await wait(1100)
+        if let window = NSApp.windows.first(where: {
+            $0.isVisible && $0.canBecomeKey && !($0 is InkwellPanelWindow)
+        }) {
+            Screenshots.capture(window, as: "front-page-desktop", into: directory)
+        }
+        panel.attach()
+        await wait(600)
+        panel.close()
+        await wait(500)
+
+        showSettings(.general)
+        await wait(1100)
+        if let window = settingsWindow {
+            Screenshots.capture(window, as: "settings", into: directory)
+        }
+
+        showSettings(.pro)
+        await wait(900)
+        if let window = settingsWindow {
+            Screenshots.capture(window, as: "settings-pro", into: directory)
+        }
+        settingsWindow?.close()
+        settingsWindow = nil
+        await wait(400)
+
+        showOnboarding()
+        await wait(1100)
+        if let window = onboardingWindow {
+            Screenshots.capture(window, as: "first-run", into: directory)
+        }
+        closeOnboarding()
+        await wait(400)
+
+        NSApp.terminate(nil)
     }
 
     /// The first-run window: what it reads, the morning, the first paper, and
