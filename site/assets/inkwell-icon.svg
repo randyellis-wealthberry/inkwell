@@ -1,28 +1,43 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Inkwell">
   <defs>
     <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#15201d"/>
-      <stop offset="1" stop-color="#0a1211"/>
+      <stop offset="0" stop-color="#faf6ec"/>
+      <stop offset="1" stop-color="#e8e2d3"/>
     </linearGradient>
     <linearGradient id="lip" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity=".14"/>
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".55"/>
       <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
   </defs>
 
   <rect x="0" y="0" width="1024" height="1024" rx="232" fill="url(#tile)"/>
   <rect x="8" y="8" width="1008" height="1008" rx="226" fill="none"
-        stroke="#fff8ec" stroke-opacity=".10" stroke-width="2"/>
-  <rect x="18" y="18" width="988" height="330" rx="210" fill="url(#lip)"/>
+        stroke="#151513" stroke-opacity=".08" stroke-width="2"/>
+  <rect x="18" y="18" width="988" height="250" rx="200" fill="url(#lip)"/>
 
-  <!-- the inkwell: pebble body, offset neck, flat foot -->
-  <path fill="#F2E6CC" d="M206 690C206 586 286 520 396 512H572C676 512 748 572 770 660C790 744 762 844 688 896H344C258 862 206 784 206 690Z"/>
-  <path fill="#F2E6CC" d="M556 430H700L720 530H540Z"/>
-  <rect x="184" y="890" width="640" height="54" rx="27" fill="#F2E6CC"/>
-
-  <!-- open lid with its burnt-orange finial -->
-  <g transform="rotate(-24 650 380)">
-    <rect x="530" y="352" width="240" height="56" rx="28" fill="#F2E6CC"/>
-    <circle cx="776" cy="366" r="27" fill="#D96B3B"/>
-  </g>
+  <!-- the fountain nib, tip down: flat heel, shoulders, tines; the breather
+       hole and the slit are cut through. This is the app icon's one layer. -->
+  <path fill="#151513" fill-rule="evenodd" d="
+    M 356 190
+    C 356 170 420 160 512 160
+    C 604 160 668 170 668 190
+    L 668 240
+    C 700 270 724 300 730 330
+    L 730 352
+    C 700 412 660 472 620 522
+    C 570 612 535 750 512 872
+    C 489 750 454 612 404 522
+    C 364 472 324 412 294 352
+    L 294 330
+    C 300 300 324 270 356 240
+    Z
+    M 512 436
+    a 26 26 0 1 0 0.1 0
+    Z
+    M 507 464
+    L 517 464
+    L 514 852
+    L 510 852
+    Z" />
+  <path fill="#3a3733" d="M 356 190 L 668 190 L 668 226 L 356 226 Z"/>
 </svg>
