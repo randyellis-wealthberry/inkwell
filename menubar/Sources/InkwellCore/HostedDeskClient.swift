@@ -99,19 +99,19 @@ public struct HostedDeskClient: Sendable {
                 // refused, not broken.
                 let why = json["error"] as? String ?? ""
                 let note = why == "rate limited"
-                    ? "The desks service has had too many checks. Try again later."
-                    : "The desks service is busy. Try again in a moment."
+                    ? "The integrations service has had too many checks. Try again later."
+                    : "The integrations service is busy. Try again in a moment."
                 return HostedDeskStatus(connected: false, status: "busy", error: note)
             }
             guard code == 200 else {
                 let said = (json["error"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-                return HostedDeskStatus(connected: false, status: "failed", error: said ?? "The desks service couldn't check this desk.")
+                return HostedDeskStatus(connected: false, status: "failed", error: said ?? "The integrations service couldn't check this integration.")
             }
             let connected = json["connected"] as? Bool ?? false
             let status = json["status"] as? String ?? (connected ? "ACTIVE" : "unknown")
             return HostedDeskStatus(connected: connected, status: status, error: json["error"] as? String)
         } catch {
-            return HostedDeskStatus(connected: false, status: "unreachable", error: "The desks service couldn't be reached.")
+            return HostedDeskStatus(connected: false, status: "unreachable", error: "The integrations service couldn't be reached.")
         }
     }
 
@@ -119,12 +119,12 @@ public struct HostedDeskClient: Sendable {
         let body = try JSONSerialization.data(withJSONObject: ["toolkit": toolkit])
         let (data, code) = try await transport(request("/connect", method: "POST", body: body))
         if let refusal = Self.refusal(code: code, data: data) { throw HostedDeskError.message(refusal.message) }
-        guard code == 200 else { throw HostedDeskError.message("The hosted desk couldn't start the connection.") }
+        guard code == 200 else { throw HostedDeskError.message("The integration couldn't start the connection.") }
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         guard let text = json["url"] as? String,
               let url = URL(string: text),
               HostedDeskClient.isAllowed(url) else {
-            throw HostedDeskError.message("The hosted desk didn't return a usable Connect Link.")
+            throw HostedDeskError.message("The integration didn't return a usable Connect Link.")
         }
         return url
     }
@@ -149,7 +149,7 @@ public struct HostedDeskClient: Sendable {
             guard code == 200,
                   let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   json["ok"] as? Bool == true else {
-                return (.unverified("The desks service answered with an error. Try again in a minute."), "")
+                return (.unverified("The integrations service answered with an error. Try again in a minute."), "")
             }
             let plan = json["plan"] as? String ?? "comp"
             let major = (json["major"] as? NSNumber)?.intValue
@@ -163,7 +163,7 @@ public struct HostedDeskClient: Sendable {
             }
             return (.active(plan: plan, major: major), email)
         } catch {
-            return (.unverified("The desks service couldn't be reached. The key will be checked again later."), "")
+            return (.unverified("The integrations service couldn't be reached. The key will be checked again later."), "")
         }
     }
 
@@ -179,7 +179,7 @@ public struct HostedDeskClient: Sendable {
                 return ("upgrade", "Your Pro license is for an earlier Inkwell. Upgrade it to keep your integrations.")
             }
             if (json["error"] as? String) == "expired" {
-                return ("expired", "Your Inkwell Pro subscription has ended. Renew it to reopen the desks; your connected accounts are kept.")
+                return ("expired", "Your Inkwell Pro subscription has ended. Renew it to reopen your integrations; your connected accounts are kept.")
             }
             return ("license", "This license key wasn't accepted. Check it, or paste the key from your receipt email.")
         case 503:

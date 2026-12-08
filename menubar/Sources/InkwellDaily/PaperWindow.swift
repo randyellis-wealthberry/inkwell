@@ -123,14 +123,19 @@ final class PaperWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
 
     var isVisible: Bool { window.isVisible }
 
-    func show(_ file: URL) {
+    func show(_ file: URL, activate: Bool = true) {
         current = file
         setSidebarVisible(Self.isEdition(file), animated: false)
         // Back issues sit beside it, so the whole editions folder is readable.
         webView.loadFileURL(file, allowingReadAccessTo: file.deletingLastPathComponent())
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
+        if activate {
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            // The first-run window stays in front; the paper waits behind it.
+            window.orderFront(nil)
+        }
     }
 
     /// A new edition was set: show it if the window is open.

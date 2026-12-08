@@ -38,7 +38,7 @@ public enum ProStatus: Equatable, Sendable {
             switch plan {
             case "subscription": return "Subscription"
             case "lifetime": return major.map { "Lifetime · version \($0)" } ?? "Lifetime"
-            default: return "Complimentary"
+            default: return "Unlocked"
             }
         case .expired: return "Subscription ended"
         case .refused: return "Key not accepted"
@@ -47,11 +47,9 @@ public enum ProStatus: Equatable, Sendable {
         }
     }
 
-    /// The plan as the settings window and the menu bar menu say it. A comp
-    /// key reads "Unlocked" there; the Pro window keeps "Complimentary".
+    /// The plan as every surface says it. A comp key reads "Unlocked".
     public var planMenuLabel: String {
-        if case .active(let plan, _) = self, plan == "comp" { return "Unlocked" }
-        return planLabel
+        planLabel
     }
 
     /// The line in the menu bar menu. It opens the Pro window.
@@ -67,10 +65,10 @@ public enum ProStatus: Equatable, Sendable {
     /// One sentence for the Pro window and Settings, when there's more to say.
     public var detail: String? {
         switch self {
-        case .free: return "Add a license key to open the five desks, the integrations library and the front-page photo."
+        case .free: return "Add a license key to open your integrations and the front-page photo."
         case .checking: return nil
-        case .active: return "Pro is on: the desks, the integrations library and the front-page photo print with each edition."
-        case .expired: return "Renew to reopen the desks. Your connected accounts are kept."
+        case .active: return "Pro is on: your integrations and the front-page photo print with each edition."
+        case .expired: return "Renew to reopen your integrations. Your connected accounts are kept."
         case .refused: return "Check the key, or paste it again from your receipt email."
         case .upgrade(let licensed, let needed, _):
             let has = licensed.map { "Inkwell \($0)" } ?? "an earlier Inkwell"

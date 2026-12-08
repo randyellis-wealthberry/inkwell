@@ -22,9 +22,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ))
         controller.willShow = { [weak self] in self?.refreshForPanel() }
         controller.onClose = { [weak self] in self?.statusItem?.button?.highlight(false) }
+        controller.statusButton = { [weak self] in self?.statusItem?.button }
+        controller.onModeChange = { [weak self] mode in self?.updateDetachMenuItem(mode) }
         return controller
     }()
     private var settingsWindow: NSWindow?
+    private var onboardingWindow: NSWindow?
+    private var detachMenuItem: NSMenuItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -56,6 +60,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             if self.model.openIntegrations() { self.settingsWindow?.close() }
         }
+        model.onRunSetup = { [weak self] in self?.showOnboarding() }
+
+        PaperNotifier.shared.onOpenPaper = { [weak self] in self?.model.openPaper() }
+        if model.notify { PaperNotifier.shared.requestAuthorization() }
+
+        model.refreshConfig()
+        if !model.onboarded {
+            DispatchQueue.main.async { self.showOnboarding() }
+        }
+    }
+
+    /// The first-run window: what it reads, the morning, the first paper, and
+    /// the optional Pro offer. Shown once, or again from Settings.
+    private func showOnboarding() {
+        if onboardingWindow == nil {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 680, height: 620),
+                styleMask: [.titled, .closable],
+                backing: .buffered,
+                defer: false
+            )
+            window.title = "Welcome to Inkwell"
+            window.isReleasedWhenClosed = false
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.appearance = NSAppearance(named: .aqua)
+            window.backgroundColor = NSColor(srgbRed: 0xE8 / 255, green: 0xE2 / 255, blue: 0xD3 / 255, alpha: 1)
+            window.contentView = NSHostingView(rootView: OnboardingView(
+                model: model,
+                onFinish: { [weak self] in self?.closeOnboarding() },
+                onOpenPro: { [weak self] in self?.finishOnboardingToPro() }
+            ))
+            window.center()
+            onboardingWindow = window
+        }
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        onboardingWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    private func closeOnboarding() {
+        onboardingWindow?.close()
+        onboardingWindow = nil
+        if !model.isPaperVisible { NSApp.setActivationPolicy(.accessory) }
+    }
+
+    private func finishOnboardingToPro() {
+        closeOnboarding()
+        showSettings(.pro)
+    }
+
+    // A Dock icon appears while the front page is detached; clicking it brings
+    // the front page back if no window is showing.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { panel.present() }
+        return true
     }
 
     // The paper's good / bad buttons arrive as inkwell-daily:// links.
@@ -69,6 +129,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 openDesk(nil)
             } else if url.scheme == "inkwell-daily", url.host == "pro" {
                 showSettings(.pro)
+            } else if url.scheme == "inkwell-daily", url.host == "paper-ready" {
+                let test = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                    .queryItems?.contains { $0.name == "test" } ?? false
+                if test {
+                    PaperNotifier.shared.postPaperReady(headline: "", minutes: nil, test: true)
+                } else {
+                    model.refresh()
+                    let latest = model.status.latest
+                    PaperNotifier.shared.postPaperReady(
+                        headline: latest?.headline ?? "Your paper is ready",
+                        minutes: latest?.minutes
+                    )
+                }
             }
         }
     }
@@ -117,6 +190,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func togglePanel() {
         guard let button = statusItem?.button else { return }
         panel.toggle(from: button)
+    }
+
+    /// The View menu's one way between the menu bar and the desktop.
+    @objc private func toggleDetached() {
+        if panel.isOnDesktop {
+            panel.attach()
+        } else {
+            panel.detach()
+        }
+    }
+
+    private func updateDetachMenuItem(_ mode: PanelMode) {
+        detachMenuItem?.title = mode == .detached ? "Attach to Menu Bar" : "Detach to Desktop"
     }
 
     // What the panel reads, fresh each time it opens.
@@ -171,6 +257,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let fullScreen = NSMenuItem(title: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         fullScreen.keyEquivalentModifierMask = [.control, .command]
         viewMenu.addItem(fullScreen)
+        viewMenu.addItem(.separator())
+        let detach = NSMenuItem(title: "Detach to Desktop", action: #selector(toggleDetached), keyEquivalent: "d")
+        detach.keyEquivalentModifierMask = [.command, .shift]
+        detach.target = self
+        viewMenu.addItem(detach)
+        detachMenuItem = detach
         viewMenuItem.submenu = viewMenu
         mainMenu.addItem(viewMenuItem)
 

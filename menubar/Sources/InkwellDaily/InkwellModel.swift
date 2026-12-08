@@ -66,6 +66,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
     case appearance
     case headlines
     case pro
+    case privacy
 
     var id: String { rawValue }
 
@@ -75,6 +76,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
         case .appearance: return "Appearance"
         case .headlines: return "Headlines"
         case .pro: return "Inkwell Pro"
+        case .privacy: return "Privacy"
         }
     }
 
@@ -84,6 +86,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
         case .appearance: return "paintbrush"
         case .headlines: return "newspaper"
         case .pro: return "checkmark.seal"
+        case .privacy: return "hand.raised"
         }
     }
 
@@ -103,6 +106,10 @@ final class InkwellModel {
     var hour = 5
     var notify = true
     var theme = "auto"
+    /// Anonymous performance data, from config.json's "telemetry".
+    var telemetryEnabled = false
+    /// Whether the first-run setup has been completed.
+    var onboarded = false
     var font = "inkwell"
     var isApplying = false
     /// What the Paper window is previewing; it equals theme and font until
@@ -148,6 +155,8 @@ final class InkwellModel {
     @ObservationIgnored var onProAction: (() -> Void)?
     /// Opens the paper's Integrations page from Settings and closes Settings.
     @ObservationIgnored var onOpenIntegrations: (() -> Void)?
+    /// Runs the first-time setup again, from Settings.
+    @ObservationIgnored var onRunSetup: (() -> Void)?
     /// The page the Settings window is on, so a link can turn the page.
     var settingsPage: SettingsPage = .general
     @ObservationIgnored private var hasDraftInFlight = false
@@ -214,6 +223,8 @@ final class InkwellModel {
         // While a change is being saved, the file on disk is older than the
         // pick on screen; reading it now would snap the picker back.
         if !isCommitting {
+            telemetryEnabled = (config["telemetry"] as? String) == "anonymous"
+            onboarded = (config["onboarded"] as? Bool) == true
             if let value = config["theme"] as? String, !value.isEmpty {
                 // "milestone" was the old auto-advance setting; Auto replaces it.
                 theme = ["milestone", "earned", "advance", "autoadvance"].contains(value.lowercased()) ? "auto" : value
@@ -309,8 +320,8 @@ final class InkwellModel {
         }
         guard let client = hostedClient() else {
             pro = .unverified(desk.proxyUrl.isEmpty
-                ? "Set the desks service address in Inkwell Pro settings."
-                : "The desks service must use https, or http to this machine.")
+                ? "Set the integrations service address in Inkwell Pro settings."
+                : "The integrations service must use https, or http to this machine.")
             onStatusChange?()
             return
         }
@@ -552,15 +563,51 @@ final class InkwellModel {
 
     // The paper opens in its own window; the CLI marks the morning read and
     // says which file to show.
-    func openPaper(_ date: String? = nil) {
+    func openPaper(_ date: String? = nil, activate: Bool = true) {
         run(["open", "--no-browser"] + (date.map { [$0] } ?? [])) { result in
             self.refresh()
-            if case .success(let output) = result, let file = Self.path(output) { self.paper.show(file) }
+            if case .success(let output) = result, let file = Self.path(output) {
+                self.paper.show(file, activate: activate)
+            }
         }
     }
 
     func openInBrowser() {
         run(["open"]) { _ in self.refresh() }
+    }
+
+    /// Turn the anonymous performance data on or off. Turning it on records
+    /// the disclosure version through the CLI, so the consent is in one place.
+    func setTelemetry(_ on: Bool) {
+        run(["telemetry", on ? "on" : "off"] + (on ? ["--accept"] : [])) { _ in
+            self.refreshConfig()
+        }
+    }
+
+    /// An allowlisted event, only while the reader has opted in.
+    func recordTelemetry(_ event: String, _ props: [String] = []) {
+        guard telemetryEnabled else { return }
+        run(["telemetry", "record", event] + props) { _ in }
+    }
+
+    /// What the setup probe found, for the first-run window.
+    func loadSetup(completion: @escaping (SetupInfo?) -> Void) {
+        run(["setup"]) { result in
+            guard case .success(let output) = result,
+                  let data = output.data(using: .utf8),
+                  let info = try? JSONDecoder().decode(SetupInfo.self, from: data) else {
+                completion(nil)
+                return
+            }
+            completion(info)
+        }
+    }
+
+    var isPaperVisible: Bool { paper.isVisible }
+
+    func markOnboarded() {
+        onboarded = true
+        try? ConfigStore.set("onboarded", true, at: InkwellPaths.configFile())
     }
 
     /// The paper's Integrations page: the one list of apps, set by Pro.
@@ -593,7 +640,7 @@ final class InkwellModel {
         status.latest.map { InkwellPaths.dataDirectory().appendingPathComponent("editions/\($0.date).html") }
     }
 
-    func buildNow() {
+    func buildNow(completion: ((Bool) -> Void)? = nil) {
         guard !isBuilding else { return }
         isBuilding = true
         lastError = nil
@@ -601,7 +648,12 @@ final class InkwellModel {
             self.isBuilding = false
             // On failure, lastError is already set by run.
             self.refresh()
-            if case .success = result { self.paper.reload(self.latestFile) }
+            var success = false
+            if case .success = result {
+                success = true
+                self.paper.reload(self.latestFile)
+            }
+            completion?(success)
         }
     }
 

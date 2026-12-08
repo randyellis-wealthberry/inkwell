@@ -11,6 +11,8 @@ struct SettingsView: View {
     let model: InkwellModel
     @State private var apiKey = ""
     @State private var modelName = ""
+    @State private var notificationsDenied = false
+    @State private var testNotificationSent = false
     @FocusState private var modelFocused: Bool
     private let showHeadshots = false
 
@@ -66,6 +68,10 @@ struct SettingsView: View {
         .onAppear {
             model.headshotCount = InkwellPaths.headshotCount()
             model.refreshThemeLocks()
+            Task { notificationsDenied = await PaperNotifier.shared.isDenied() }
+        }
+        .onChange(of: model.settingsPage) { _, page in
+            model.recordTelemetry("settings", ["page=\(page.rawValue)"])
         }
     }
 
@@ -88,6 +94,8 @@ struct SettingsView: View {
             if model.headlines.enabled { imageClip }
         case .pro:
             ProSettingsPage(model: model)
+        case .privacy:
+            PrivacySettingsPage(model: model)
         }
     }
 
@@ -106,9 +114,27 @@ struct SettingsView: View {
             }
 
             PaperRow(label: "Notify when the paper arrives") {
-                Toggle("Notify when the paper arrives", isOn: Binding(get: { model.notify }, set: { model.setNotify($0) }))
-                    .toggleStyle(PaperToggleStyle())
-                    .labelsHidden()
+                Toggle("Notify when the paper arrives", isOn: Binding(
+                    get: { model.notify },
+                    set: { value in
+                        model.setNotify(value)
+                        if value { PaperNotifier.shared.requestAuthorization() }
+                    }
+                ))
+                .toggleStyle(PaperToggleStyle())
+                .labelsHidden()
+            }
+            PaperRow(
+                label: "Send a test notification",
+                caption: notificationsDenied
+                    ? "Notifications are off in System Settings"
+                    : (testNotificationSent ? "Sent. Check Notification Center." : "Shows how a new edition will announce itself"),
+                captionColor: notificationsDenied ? Paper.stamp : Paper.inkFaint
+            ) {
+                PlainRowButton("Send") {
+                    testNotificationSent = true
+                    PaperNotifier.shared.postPaperReady(headline: "", minutes: nil, test: true)
+                }
             }
         }
     }
@@ -324,6 +350,9 @@ struct SettingsView: View {
                 Toggle("Launch at login", isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
                     .toggleStyle(PaperToggleStyle())
                     .labelsHidden()
+            }
+            PaperRow(label: "Run setup again", caption: "Detect sources, set the morning, set a paper") {
+                PlainRowButton("Run") { model.onRunSetup?() }
             }
         }
     }

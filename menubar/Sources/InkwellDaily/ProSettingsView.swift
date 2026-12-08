@@ -76,9 +76,15 @@ struct ProSettingsPage: View {
                 PaperRow(label: item.product, caption: item.persona + " — " + item.line) {}
                     .accessibilityElement(children: .combine)
             }
-            PaperRow(label: "The integrations library", caption: "Every app you've connected, on one page.") {}
+            PaperRow(label: "The integrations library", caption: "25+ apps you've connected, on one page.") {}
             PaperRow(label: "The front-page photo", caption: "A new picture every morning.") {}
             buyRows
+            Link(destination: URL(string: "https://buymeacoffee.com/randyellisk")!) {
+                Label("Support the developer — Buy me a coffee", systemImage: "cup.and.saucer")
+                    .font(PaperType.serif(11.5))
+                    .foregroundStyle(Paper.inkFaint)
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -196,7 +202,7 @@ struct ProSettingsPage: View {
         .confirmationDialog("Remove the Pro key from this Mac?", isPresented: $confirmRemove) {
             Button("Remove Key", role: .destructive) { model.removeLicense() }
         } message: {
-            Text("The desks stop printing until a key is added again. Keep your receipt email: it has the key.")
+            Text("Your integrations stop printing until a key is added again. Keep your receipt email: it has the key.")
         }
     }
 
@@ -208,16 +214,16 @@ struct ProSettingsPage: View {
                 Button {
                     withAnimation(.easeOut(duration: 0.12)) { showAdvanced.toggle() }
                 } label: {
-                    LeaderLabel(title: "Desks service", key: showAdvanced ? "▾" : "›")
+                    LeaderLabel(title: "Integrations service", key: showAdvanced ? "▾" : "›")
                 }
                 .buttonStyle(LeaderButtonStyle())
-                .accessibilityLabel("Desks service")
-                .accessibilityHint("The service that checks the key and reads the desks")
+                .accessibilityLabel("Integrations service")
+                .accessibilityHint("The service that checks the key and reads your integrations")
                 .accessibilityValue(showAdvanced ? "Expanded" : "Collapsed")
             }
             if showAdvanced {
                 HStack(spacing: 8) {
-                    PaperField(prompt: "Desks service", text: $serviceURL, width: 250)
+                    PaperField(prompt: "Integrations service", text: $serviceURL, width: 250)
                     PlainRowButton("Save") { model.setDeskService(serviceURL) }
                         .disabled(serviceURL.trimmingCharacters(in: .whitespaces) == model.desk.proxyUrl)
                     Spacer()
@@ -227,7 +233,7 @@ struct ProSettingsPage: View {
     }
 
     private var advancedFooter: String {
-        "The service that checks the key and reads the desks. Leave it as it is unless Inkwell support asks you to change it."
+        "The service that checks the key and reads your integrations. Leave it as it is unless Inkwell support asks you to change it."
     }
 
     private func activate() {

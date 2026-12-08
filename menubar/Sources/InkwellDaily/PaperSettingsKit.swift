@@ -66,9 +66,9 @@ struct PasteMasthead: View {
                     .padding(.top, 2)
                     .overlay(alignment: .topTrailing) {
                         if stamp {
-                            RubberStamp(text: "PRO")
+                            RubberStamp(text: "PRO", double: true)
                                 .accessibilityLabel("Inkwell Pro")
-                                .padding(.top, -2)
+                                .padding(.top, 6)
                         }
                     }
                     .accessibilityAddTraits(.isHeader)
@@ -111,16 +111,18 @@ struct RubberStamp: View {
     let text: String
     var small = false
     var large = false
+    /// The Settings masthead's stamp, at twice the normal size.
+    var double = false
     var angle: Double = -2.5
 
     var body: some View {
         Text(text)
-            .font(PaperType.mono(small ? 7.5 : (large ? 12 : 9), weight: .bold))
+            .font(PaperType.mono(small ? 7.5 : (double ? 18 : (large ? 12 : 9)), weight: .bold))
             .tracking(1.4)
             .foregroundStyle(Paper.stamp)
-            .padding(.horizontal, small ? 5 : (large ? 8 : 7))
-            .padding(.vertical, small ? 3 : 4)
-            .overlay(Rectangle().strokeBorder(Paper.stamp, lineWidth: small ? 1 : 1.5))
+            .padding(.horizontal, small ? 5 : (double ? 10 : (large ? 8 : 7)))
+            .padding(.vertical, small ? 3 : (double ? 5 : 4))
+            .overlay(Rectangle().strokeBorder(Paper.stamp, lineWidth: small ? 1 : (double ? 2 : 1.5)))
             .rotationEffect(.degrees(angle))
     }
 }

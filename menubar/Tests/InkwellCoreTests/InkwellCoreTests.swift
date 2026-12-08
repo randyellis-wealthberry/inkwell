@@ -130,7 +130,7 @@ func deskLinks() {
     let reconnect = DeskRequest(url: URL(string: "inkwell-daily://desk?desk=slack&action=reconnect")!)
     #expect(reconnect?.desk == "slack")
     #expect(reconnect?.action == "reconnect")
-    #expect(reconnect?.name == "Slack · The City Desk")
+    #expect(reconnect?.name == "Slack · The City")
 
     // The paper's card is named for Composio's toolkit, not our slot.
     #expect(DeskRequest(url: URL(string: "inkwell-daily://desk?desk=calendar")!)?.slug == "googlecalendar")
@@ -265,7 +265,7 @@ func proStatusFromService() async {
     let comp = HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":true,"plan":"comp","major":null}"#.utf8), 200) }
     let unlocked = await comp.license()
     #expect(unlocked == .active(plan: "comp", major: nil))
-    #expect(unlocked.planLabel == "Complimentary", "the Pro window keeps the plain plan word")
+    #expect(unlocked.planLabel == "Unlocked", "a comp key reads Unlocked")
     #expect(unlocked.planMenuLabel == "Unlocked", "settings and the menu bar say unlocked")
     #expect(unlocked.menuTitle == "Inkwell Pro · Unlocked")
 
