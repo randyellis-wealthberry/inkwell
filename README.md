@@ -130,6 +130,28 @@ The morning run sets today's edition once — dated today, reporting yesterday �
 
 `inkwell uninstall` removes the schedule. Your editions stay where they are.
 
+### Upgrading from inkwell-daily
+
+2.0 renamed the command to `inkwell` and the npm package to `inkwell-paper`
+(plain `inkwell` belongs to another project). Your editions, reading ledger and
+Pro key come across on their own: the first command or app launch moves
+`~/Library/Application Support/InkwellDaily` to `…/Inkwell`.
+
+```bash
+# Homebrew
+brew uninstall inkwell-daily
+brew install randyellis-wealthberry/tap/inkwell
+
+# npm
+npm uninstall -g inkwell-daily
+npm i -g inkwell-paper
+```
+
+The menu bar app's bundle id changed too, so macOS treats it as a new app in
+two places: it asks once more for **notification permission**, and **Settings ▸
+General ▸ Launch at login** may need turning on again. Links in older editions
+(`inkwell-daily://`) still open — the app answers to both schemes.
+
 ## Menu bar
 
 The macOS `.pkg` installs a native menu bar app alongside the command. It
