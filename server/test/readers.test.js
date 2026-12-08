@@ -43,7 +43,7 @@ test("the band is capped, so a new reader cannot push the paper down", () => {
 
 test("no reader fold claims a Pro desk's name", () => {
   const titles = Object.values(SECTIONS).map(s => s.title)
-  for (const claimed of ["The Project Desk", "The City Desk"]) assert.ok(!titles.includes(claimed), claimed + " belongs to a Pro desk")
+  for (const claimed of ["The Project", "The City"]) assert.ok(!titles.includes(claimed), claimed + " belongs to a Pro integration")
 })
 
 test("notification reasons and file kinds read like a paper", () => {

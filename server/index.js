@@ -20,6 +20,7 @@ import { randomBytes, createHmac, timingSafeEqual } from "node:crypto"
 import { pathToFileURL } from "node:url"
 
 import * as Desks from "./lib/desks.js"
+import * as Telemetry from "./lib/telemetry.js"
 import * as J from "./lib/json.js"
 import { create as createComposio } from "./lib/composio.js"
 import { userId as licenseUserId } from "./lib/licenses.js"
@@ -266,6 +267,20 @@ async function handle(req, res, deps) {
   const url = new URL(req.url || "/", "http://desks.local")
   const path = url.pathname
   const ip = clientIp(req, deps.env)
+
+  // Anonymous performance data. Deliberately before the audit entry: this
+  // route stores no IP and no headers, only the allowlisted event counts.
+  if (path === "/telemetry" && req.method === "POST") {
+    try {
+      const body = await readJson(req)
+      Telemetry.accept(body, deps.env.INKWELL_TELEMETRY_FILE || "telemetry.ndjson")
+      res.writeHead(204, { "cache-control": "no-store" })
+      return res.end()
+    } catch (e) {
+      res.writeHead(400, { "cache-control": "no-store" })
+      return res.end()
+    }
+  }
 
   // One line per request, written when the response is done. Never a body.
   const started = Date.now()

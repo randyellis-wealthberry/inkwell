@@ -189,7 +189,7 @@ const slack = {
     return {
       state: rows.length ? "open" : "empty",
       sections: [{
-        kicker: "City desk",
+        kicker: "City",
         headline: !rows.length ? "No traffic" : rows.length + " messages since yesterday",
         deck: busiest ? "Busiest room: #" + busiest[0] + " with " + busiest[1] + "." : "No single room carried the day.",
         items: rows.slice(0, LIMIT).map(r => ({
@@ -279,7 +279,7 @@ const basecamp = {
     return {
       state: rows.length ? "open" : "empty",
       sections: [{
-        kicker: "Project desk",
+        kicker: "Project",
         headline: !rows.length ? "Nothing assigned" : late.length ? late.length + " past due" : rows.length + " on your plate",
         deck: rows.length ? "Assigned to you across " + new Set(rows.map(r => r.project).filter(Boolean)).size + " projects." : "No to-do is waiting on you.",
         items: rows.slice(0, LIMIT).map(r => ({

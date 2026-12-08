@@ -23,7 +23,7 @@ function fake(over) {
       { slug: "slack", name: "Slack", category: "chat", description: "Chat.", connected: false }
     ]),
     sections: async () => ([
-      { id: "code", title: "The Code Desk", apps: ["GitHub"], headline: "2 things waiting", items: [{ time: "9:12 AM", app: "GitHub", title: "org/repo", detail: "Fix the ledger", tag: "Review" }], meter: [] }
+      { id: "code", title: "The Code Report", apps: ["GitHub"], headline: "2 things waiting", items: [{ time: "9:12 AM", app: "GitHub", title: "org/repo", detail: "Fix the ledger", tag: "Review" }], meter: [] }
     ]),
     forget: () => {}
   }, over || {})
@@ -245,7 +245,7 @@ test("/sections returns the folds the readers filled", async () => {
   try {
     const body = await (await get(s.base, "/sections?date=2026-11-07&tz=UTC", "key-one")).json()
     assert.equal(body.ok, true)
-    assert.equal(body.sections[0].title, "The Code Desk")
+    assert.equal(body.sections[0].title, "The Code Report")
     assert.equal(body.sections[0].items[0].tag, "Review")
   } finally { await s.close() }
 })

@@ -35,7 +35,7 @@ on its first pane — used for screenshots and print.
 | 02 The desks | Six folds, priced honestly, quiet when empty. |
 | 03 Themes | Seven palettes and pairings, earned by mornings. |
 | 04 Pro | Five read-only desks, and the dotted preview when there is no key. |
-| 05 Everything else | Contents, back issues, reading time, real classifieds. |
+| 05 Everything else | Contents, back issues, corrections and reading time. |
 | Privacy | A ledger of the four connections it makes, and a struck-through list of what it never sends. |
 | Pricing | Free forever; Pro priced in the app. |
 | Install | The one-line installer, and the brew command with a copy button. |

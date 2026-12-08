@@ -28,6 +28,7 @@ const PR = require("../lib/prices.js")
 const Themes = require("../lib/themes.js")
 const Fonts = require("../lib/fonts.js")
 const Trend = require("../lib/trend.js")
+const T = require("../lib/telemetry.js")
 const Portrait = require("../lib/portrait.js")
 const Inspiration = require("../lib/inspiration.js")
 const { USAGE } = require("../lib/usage.js")
@@ -44,6 +45,13 @@ const ED_DIR = path.join(DATA, "editions")
 const INDEX_FILE = path.join(DATA, "editions.json")
 const READ_FILE = path.join(DATA, "read")
 const READS_FILE = path.join(DATA, "reads.json")
+
+// What the last command was, so a thrown build can still record its failure.
+let RUN = null
+
+function telemetryEvent(cfg, event, props) {
+  try { T.record(cfg, DATA, event, props) } catch (e) {}
+}
 
 function usage() {
   process.stdout.write(USAGE)
@@ -131,8 +139,6 @@ function gather(key, opt, cfg, editionKey) {
     desk: desk,
     carrel: null,
     weather: C.weather(key, net, cfg),
-    almanac: C.almanac(),
-    looseEnds: C.looseEnds(desk),
     reads: reads,
     modelUsage: usage,
     prices: usage.length ? PR.load(DATA, net) : {},
@@ -202,6 +208,7 @@ async function portraitCommand(opt, cfg) {
 }
 
 async function build(opt, cfg) {
+  const startedAt = Date.now()
   // The paper is dated the morning it is read. What it reports is the day
   // before, so every content window stays on `key` and only the cover, the
   // file name and the index use `editionKey`.
@@ -284,6 +291,19 @@ async function build(opt, cfg) {
   writeAtomic(path.join(edDir, "index.html"), renderIndex(list, g.theme.palette, g.reader.name, Fonts.get(g.font)))
   writeAtomic(path.join(outDir, "latest.html"), "<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0; url=editions/" + list[0].date + ".html\"><title>" + Model.APP_NAME + "</title>\n")
 
+  if (T.enabled(cfg)) {
+    const ms = Date.now() - startedAt
+    const duration = ms < 3000 ? "0-2" : ms < 6000 ? "3-5" : ms < 16000 ? "6-15" : ms < 61000 ? "16-60" : "60+"
+    telemetryEvent(cfg, "build", { ok: "ok", duration })
+    let proState = "free"
+    if (["expired", "refused", "upgrade"].includes(g.proLicense)) proState = g.proLicense
+    else if (g.proInstalled) proState = g.proAccepted ? "active" : "unverified"
+    telemetryEvent(cfg, "pro", { state: proState })
+    for (const d of (g.extras && g.extras.desks) || []) {
+      telemetryEvent(cfg, "integration", { slug: d.id, connected: (d.state === "open" || d.state === "empty") ? "yes" : "no" })
+    }
+    await T.flush(cfg, DATA, !opt.offline)
+  }
   const result = { date: editionKey, path: file, headline: entry.headline, minutes: entry.minutes, late: !!late, prose: !!g.prose }
   process.stdout.write(JSON.stringify(result) + "\n")
   return result
@@ -380,9 +400,17 @@ async function morning(cfg) {
   if (loadIndex().some(e => e.date === key)) return
   const r = await build({}, cfg)
   if (!r) return
+  telemetryEvent(cfg, "morning", { ok: "ok" })
   if (cfg.notify) {
-    const t = P.toastCommand("Your paper is here", r.headline + " · " + Model.readingLine(r.minutes))
-    P.spawnDetached(t.argv, t.env)
+    // The app owns the banner when it is installed, so it carries the Inkwell
+    // name and opens the paper on click. CLI-only installs keep osascript.
+    // -b targets the app's bundle, because other local builds may also claim
+    // the inkwell-daily scheme.
+    const opened = runCapture(["open", "-b", "com.wealthberrylabs.inkwell-daily.menubar", "inkwell-daily://paper-ready"])
+    if (!opened.ok) {
+      const t = P.toastCommand("Your paper is here", r.headline + " · " + Model.readingLine(r.minutes))
+      P.spawnDetached(t.argv, t.env)
+    }
   }
   if (cfg.web) publish({})
 }
@@ -476,6 +504,7 @@ function themeCommand(opt, cfg) {
     privately(DATA)
     fs.mkdirSync(DATA, { recursive: true })
     writeAtomic(file, JSON.stringify(Object.assign({}, P.DEFAULTS, saved, { theme: id }), null, 2) + "\n")
+    telemetryEvent(cfg, "theme", { id: id })
   }
   if (want) {
     const key = String(want).toLowerCase()
@@ -714,28 +743,85 @@ function redact(value) {
   return out
 }
 
+// `telemetry` shows the opt-in state; `on --accept` turns it on, `off` clears
+// the queue, `show` prints the next payload, `send` sends now. `record` is how
+// the app adds a settings or onboarding event.
+async function telemetryCommand(opt, cfg) {
+  const sub = opt._[0]
+  const file = P.configFile()
+  const save = patch => {
+    const saved = readJson(file) || {}
+    privately(DATA)
+    fs.mkdirSync(DATA, { recursive: true })
+    writeAtomic(file, JSON.stringify(Object.assign({}, P.DEFAULTS, saved, patch), null, 2) + "\n")
+  }
+  if (sub === "on") {
+    if (!opt.accept) {
+      process.stdout.write("Anonymous performance data, version " + T.DISCLOSURE_VERSION + ".\n" +
+        "Sends app version, OS, build success and duration, settings pages, theme, Pro state and integration names.\n" +
+        "No content, paths, names, keys, location or identifiers. Batched once a day, 1 KB, kept 7 days locally.\n" +
+        "Read docs/TELEMETRY.md. Re-run with --accept to turn it on.\n")
+      process.exit(2)
+    }
+    save({ telemetry: "anonymous" })
+    T.consent(DATA)
+    process.stdout.write("Anonymous performance data is on. Turn it off any time with `inkwell-daily telemetry off`.\n")
+    return
+  }
+  if (sub === "off") {
+    save({ telemetry: "off" })
+    T.clear(DATA)
+    process.stdout.write("Anonymous performance data is off; the queue is cleared.\n")
+    return
+  }
+  if (sub === "show") {
+    const { json } = T.payload(cfg, DATA)
+    process.stdout.write((json || '{"v":1,"events":[]}') + "\n")
+    return
+  }
+  if (sub === "send") {
+    const r = await T.flush(cfg, DATA, true, true)
+    process.stdout.write(r.sent ? "Sent " + r.sent + " event(s).\n" : "Nothing sent: " + r.reason + ".\n")
+    return
+  }
+  if (sub === "record") {
+    const event = String(opt._[1] || "")
+    const props = {}
+    for (const pair of opt._.slice(2)) {
+      const i = pair.indexOf("=")
+      if (i > 0) props[pair.slice(0, i)] = pair.slice(i + 1)
+    }
+    T.record(cfg, DATA, event, props)
+    return
+  }
+  const s = T.status(cfg, DATA)
+  process.stdout.write("Anonymous performance data: " + (s.enabled ? "on" : "off") + "\n")
+  if (s.enabled) process.stdout.write("Endpoint: " + (s.endpoint || "not set") + "\nQueued: " + s.queued + " · last sent: " + (s.lastSent || "never") + "\n")
+  process.stdout.write("Disclosure: version " + T.DISCLOSURE_VERSION + " · docs/TELEMETRY.md\n`telemetry on --accept`, `off`, `show`, `send`.\n")
+}
+
 // `pro activate <key> [--url U]` saves the license (and optionally the desks
 // service) to pro.json, 0600. `pro status` says what is set, never the key.
 function proCommand(opt, cfg) {
   const sub = opt._[0]
   if (sub === "activate") {
     const key = String(opt._[1] || "").trim()
-    if (!key) { process.stderr.write("inkwell-daily: pro activate <your license key> [--url <desks service>]\n"); process.exit(2) }
+    if (!key) { process.stderr.write("inkwell-daily: pro activate <your license key> [--url <integrations service>]\n"); process.exit(2) }
     const url = typeof opt.url === "string" ? opt.url.trim() : undefined
     if (url !== undefined && !require("../lib/pro/client").secure(url)) {
-      process.stderr.write("inkwell-daily: the desks service must use https (http only for this machine).\n"); process.exit(2)
+      process.stderr.write("inkwell-daily: the integrations service must use https (http only for this machine).\n"); process.exit(2)
     }
     const file = Pro.write({ license: key, url }, DATA)
     const now = Pro.settings(DATA, cfg)
     process.stdout.write("Saved to " + file + ".\n" + (now.licensed
-      ? "The five Pro desks open with the next edition.\n"
-      : "No desks service is set yet; add one with --url.\n"))
+      ? "Your five integrations open with the next edition.\n"
+      : "No integrations service is set yet; add one with --url.\n"))
     return
   }
   if (sub === "status" || !sub) {
     const s = Pro.settings(DATA, cfg)
     if (!s.license) { process.stdout.write("Inkwell Pro is not activated. Run `inkwell-daily pro activate <your license key>`.\n"); process.exit(1) }
-    process.stdout.write("License: set\nService: " + (s.url || "not set") + "\nDesks:   " + (s.licensed ? "on" : "off") + "\n")
+    process.stdout.write("License: set\nService: " + (s.url || "not set") + "\nIntegrations: " + (s.licensed ? "on" : "off") + "\n")
     return
   }
   process.stderr.write("inkwell-daily: pro activate <key> [--url U] | pro status\n")
@@ -747,12 +833,13 @@ async function main() {
   const cmd = argv[0] && !argv[0].startsWith("-") ? argv.shift() : "help"
   const opt = flags(argv)
   const cfg = P.readConfig()
+  RUN = { cmd, cfg }
   switch (cmd) {
     case "build": await build(opt, cfg); break
     case "morning": await morning(cfg); break
     case "sources": {
       const found = Pro.desks(cfg, DATA).concat(S.loadPlugins(cfg, DATA, m => process.stderr.write(m + "\n")))
-      process.stdout.write(found.length ? found.map(s => s.id + "\t" + s.name + "\t(" + s.plugin + ")").join("\n") + "\n" : "No desks or plugin sources. The free paper reports agent logs, git and the weather; `inkwell-daily pro activate <key>` adds the five Pro desks.\n")
+      process.stdout.write(found.length ? found.map(s => s.id + "\t" + s.name + "\t(" + s.plugin + ")").join("\n") + "\n" : "No integrations or plugin sources. The free paper reports agent logs, git and the weather; `inkwell-daily pro activate <key>` adds the five Pro integrations.\n")
       break
     }
     case "open": {
@@ -775,6 +862,22 @@ async function main() {
     }
     case "latest": { const e = loadIndex()[0]; if (e) process.stdout.write(path.join(ED_DIR, e.date + ".html") + "\n"); break }
     case "status": status(); break
+    case "setup": {
+      const today = Model.dateKeyFromDate(new Date())
+      const from = Model.shiftDateKey(today, -7)
+      const claude = C.claudeSessions(from, today)
+      const codex = C.codexSessions(from, today)
+      const desk = C.repoDesk(from, today, claude.concat(codex), cfg.repos)
+      const zone = C.systemZone()
+      process.stdout.write(JSON.stringify({
+        claude: claude.length,
+        codex: codex.length,
+        opencode: C.opencodeUsage(from, today).length,
+        repos: desk.filter(p => p.commits.length > 0).length,
+        place: cfg.place || C.zonePlace(zone) || ""
+      }) + "\n")
+      break
+    }
     case "theme": themeCommand(opt, cfg); break
     case "restyle": restyleCommand(opt, P.readConfig()); break
     case "style": styleCommand(opt, cfg); break
@@ -788,9 +891,14 @@ async function main() {
     case "uninstall": uninstall(); break
     case "pro": proCommand(opt, cfg); break
     case "config": process.stdout.write(P.configFile() + "\n" + JSON.stringify(redact(cfg), null, 2) + "\n"); break
+    case "telemetry": await telemetryCommand(opt, cfg); break
     case "location": locationCommand(opt, cfg); break
     default: usage()
   }
 }
 
-main().catch(e => { process.stderr.write(String(e && e.stack || e) + "\n"); process.exit(1) })
+main().catch(e => {
+  if (RUN && (RUN.cmd === "build" || RUN.cmd === "morning")) telemetryEvent(RUN.cfg, "build", { ok: "fail" })
+  process.stderr.write(String(e && e.stack || e) + "\n")
+  process.exit(1)
+})

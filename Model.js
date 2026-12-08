@@ -452,7 +452,7 @@ function stripAccents(text) {
 // 4. BELOW THE FOLD: the daily picks. They are dealt every day, so they never
 //    lead unless nothing happened.
 // 5. Weather, the week, and what's next.
-// 6. The back page.
+// 6. The corrections.
 
 var TIERS = { made: 3, live: 2, pick: 1 }
 

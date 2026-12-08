@@ -109,14 +109,30 @@ that is the only change of plane.
   ground, 1 pt rule at 50%, pressed ground on hover; the full sentence is
   the accessibility label. Read keeps the one ink-filled button above the
   grid.
-- **Icon button** — the panel's footer: gear (Settings), info (About),
-  power (Quit). No words on screen; the accessibility name carries them,
-  shortcuts unchanged.
+- **Icon button** — the panel's footer: gear (Settings), detach/attach
+  (desktop window), info (About), power (Quit). No words on screen; a paper
+  tooltip on hover and the accessibility name carry them, and the shortcuts
+  are unchanged.
+- **Tooltip** — a separate borderless window that never takes the mouse: one
+  line of serif 11 on the paper ground inside a 4 pt radius and a 1 pt
+  `rule`. It appears 650 ms after the pointer enters a card or icon, 6 pt
+  under it (above when there is no room), and leaves with the pointer. Never
+  SwiftUI's `.help`: its help tag resets SwiftUI's hover tracking and makes
+  the control flash.
+- **Desktop window** — the front page detached from the menu bar: a fixed
+  340 pt sheet of newsprint with a transparent, title-less title bar, close
+  only (no minimise, zoom or resize), the paper as the window ground and no
+  bubble tail or outline. It opens where the panel was, can be dragged
+  anywhere by its paper, and keeps its place for the rest of the run. The
+  footer's attach button — or View ▸ Attach to Menu Bar — hangs it back
+  under the icon. The same content, one window instead of two.
 - **Names for assistive tech** — every control has one: text buttons from
   their titles, icon-only buttons from an explicit `.accessibilityLabel`,
   cards from the full action sentence, choices from the setting's name plus
-  its value. Never `.help` on a view that also has `.onHover`: the two
-  tracking areas fight and the hover flickers.
+  its value. Tooltipped cards and icon buttons drive their hover with the
+  AppKit `HoverTracker` background and the shared paper tooltip window,
+  never SwiftUI's `.onHover` or `.help`: the help tag resets the hover
+  tracking and the control flashes.
 - **Row** — serif 13 label left (caption italic 11 under it), control
   right, 8–12 gap. Hover presses into the paper. With a leader, a dot line
   runs from the name to the value (printed choices read as index entries).

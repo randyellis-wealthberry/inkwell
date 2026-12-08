@@ -56,6 +56,7 @@ curl -s -H "Authorization: Bearer $LICENSE" \
 | `GET /connect?t=` | No license. Verifies a signed token from an integrations card, then redirects to Composio. |
 | `GET /desk/:id` | One desk, shaped. `id` is `gmail`, `slack`, `notion`, `calendar` or `basecamp`. |
 | `GET /integrations` | `{ ok, integrations, total, connected }`. The 25 most popular Composio toolkits, each with `connected`. |
+| `POST /telemetry` | `{ v, events }`. Anonymous performance events, 1 KB, allowlisted fields only. No IP or headers are stored; 204 on success. |
 | `GET /sections` | `{ ok, sections }`. The reader folds, grouped by desk. `?date=YYYY-MM-DD&tz=Area/City`. |
 | `GET /license` | `{ ok, plan, major }`. What the key is, for the app's Pro badge: `subscription`, `lifetime` (with its major version) or `comp`. |
 | `GET /plans` | No license. `{ ok, plans: [{ id, url }] }`, the checkout links for the Buy buttons. |
@@ -108,8 +109,8 @@ The sandbox is off: it runs arbitrary code and sits outside Composio's zero-data
 
 | Section | Toolkit | Tool |
 | --- | --- | --- |
-| The Code Desk | `github` | `GITHUB_LIST_ISSUES_ASSIGNED_TO_THE_AUTHENTICATED_USER` |
-| The Code Desk | `linear` | `LINEAR_GET_CURRENT_USER`, `LINEAR_LIST_LINEAR_ISSUES` |
+| The Code Report | `github` | `GITHUB_LIST_ISSUES_ASSIGNED_TO_THE_AUTHENTICATED_USER` |
+| The Code Report | `linear` | `LINEAR_GET_CURRENT_USER`, `LINEAR_LIST_LINEAR_ISSUES` |
 | The Shelf | `googledrive` | `GOOGLEDRIVE_LIST_FILES` |
 
 Adding an integration is one entry in that file: the toolkit, its read tool, and a `shape`. The session's tool allowlist is derived from it, so a tool that is not in the registry cannot run.
