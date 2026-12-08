@@ -32,8 +32,6 @@ function gathering(over) {
     desk: [{ id: "atsokolas.isobar", name: "Isobar", tracked: true, dirty: false, commits: [{ at: at(key, 17, 14), key: key, subject: "Isobar: the weather, drawn in your theme" }] }],
     carrel: { total: 0, lists: {} },
     weather: { raw: null, place: "", source: "", imperial: true, places: [] },
-    almanac: { since: "2026-09-26", diskFree: 51e9, diskSize: 68e9, bindings: Model.parseKeybindings("SUPER + O   → Pop window out\nSUPER SHIFT + F   → File manager") },
-    looseEnds: [],
     week: {},
     index: []
   }, over || {})
@@ -224,7 +222,7 @@ test("a filled section becomes a fold in the paper", () => {
       ok: true,
       sections: [{
         id: "code",
-        title: "The Code Desk",
+        title: "The Code Report",
         apps: ["GitHub", "Linear"],
         headline: "2 things waiting",
         items: [
@@ -237,10 +235,75 @@ test("a filled section becomes a fold in the paper", () => {
   const page = renderEdition(ed)
 
   assert.equal(ed.sections.length, 1)
-  assert.match(page, /<h2>The Code Desk<\/h2>/)
+  assert.match(page, /<h2>The Code Report<\/h2>/)
   assert.match(page, /2 things waiting/)
   assert.match(page, /<b>org\/repo<\/b> — Fix the ledger <em>Review<\/em>/)
   assert.doesNotMatch(page, /<b>GitHub<\/b>/, "the fold already names the app")
+})
+
+test("integration marks ride the fold header, and an unknown app keeps its name", () => {
+  const ed = compose(gathering({
+    sections: {
+      ok: true,
+      sections: [{
+        id: "code",
+        title: "The Code Report",
+        apps: ["GitHub", "Linear", "Acme Desk"],
+        headline: "2 things waiting",
+        items: [{ time: "9:12 AM", app: "GitHub", title: "org/repo", detail: "Fix the ledger", tag: "Review" }]
+      }]
+    }
+  }))
+  const page = renderEdition(ed)
+  const note = page.match(/<span class="fold-note">([\s\S]*?)<\/span><\/div><section class="wires-section">/)
+  assert.ok(note, "the fold has a note")
+  const html = note[1]
+  assert.match(html, /<span class="app"><svg class="brand-mark"[^>]*><path d="[^"]+"/, "GitHub has a mark")
+  assert.match(html, /GitHub/)
+  assert.match(html, /Linear/, "Linear is still named")
+  assert.equal((html.match(/<svg class="brand-mark"/g) || []).length, 2, "only the two known apps get a mark")
+  assert.match(html, /<span class="app">Acme Desk<\/span>/, "an unknown app prints without an empty icon")
+})
+
+test("a service with a mark puts it on its wire card and library card", () => {
+  const ed = compose(gathering({
+    integrations: { ok: true, integrations: [{ slug: "gmail", name: "Gmail", category: "Email", connected: true, description: "Mail." }] }
+  }))
+  assert.match(renderEdition(ed), /class="int-mark" aria-hidden="true"><svg class="brand-mark"[^>]*><path d="[^"]+"/)
+
+  const lib = renderIntegrations({ integrations: [{ slug: "gmail", name: "Gmail", connected: true }] },
+    Model.parseColors('background = "#1a1b26"\nforeground = "#a9b1d6"\naccent = "#7aa2f7"'), "Ada")
+  assert.match(lib, /class="int-mark" aria-hidden="true"><svg class="brand-mark"[^>]*><path d="[^"]+"/)
+
+  // A service the set has never carried keeps the printed monogram.
+  const mono = renderIntegrations({ integrations: [{ slug: "slackbot", name: "Slackbot", connected: true }] },
+    Model.parseColors('background = "#1a1b26"\nforeground = "#a9b1d6"\naccent = "#7aa2f7"'), "Ada")
+  assert.match(mono, /class="int-mark" aria-hidden="true">SL<\/span>/)
+})
+
+test("reader folds print in one fixed order under The wires", () => {
+  const ed = compose(gathering({
+    integrations: { ok: true, integrations: [{ slug: "github", name: "GitHub", category: "Code", connected: true }] },
+    sections: {
+      ok: true,
+      sections: [
+        { id: "shelf", title: "The Shelf", apps: ["Drive"], headline: "1 file touched", items: [{ time: "9:00 AM", app: "Google Drive", title: "deck.pdf", detail: "PDF", tag: "" }] },
+        { id: "code", title: "The Code Report", apps: ["GitHub"], headline: "1 thing waiting", items: [{ time: "8:40 AM", app: "GitHub", title: "org/repo", detail: "#12 Fix the ledger", tag: "Review" }] }
+      ]
+    }
+  }))
+  assert.deepEqual(ed.sections.map(s => s.id), ["code", "shelf"], "compose sets the page order, not the arrival order")
+  const page = renderEdition(ed)
+  assert.ok(page.indexOf("The wires") < page.indexOf("The Code Report"), "the band sits under The wires")
+  assert.ok(page.indexOf("The Code Report") < page.indexOf("The Shelf"), "code prints above shelf")
+})
+
+test("reader folds stay off the public web copy", () => {
+  const ed = compose(gathering({
+    sections: { ok: true, sections: [{ id: "code", title: "The Code Report", apps: ["GitHub"], headline: "1 thing waiting", items: [{ time: "8:40 AM", app: "GitHub", title: "org/repo", detail: "#12 Fix the ledger", tag: "Review" }] }] }
+  }))
+  assert.match(renderEdition(ed), /The Code Report/, "the paper carries it")
+  assert.doesNotMatch(webCopy(renderEdition(ed)).html, /The Code Report|Fix the ledger/, "the web copy does not")
 })
 
 test("no sections, no folds", () => {
@@ -288,6 +351,9 @@ test("back issues, a year ago, the streak and corrections", () => {
   assert.equal(ed.issues.yearAgo.headline, "A year ago")
   assert.equal(ed.streak, "Your 4th edition · 3 mornings running")
   assert.deepEqual(ed.corrections, ["We forecast a high of 63°; it reached 57°."])
+  const html = renderEdition(ed)
+  assert.match(html, /class="corrections"/)
+  assert.match(html, /We forecast a high of 63°; it reached 57°\./)
 })
 
 test("an Elevation cache twin is owned up to in the corrections", () => {
@@ -313,7 +379,7 @@ test("the paper prices the models that did the work", () => {
   assert.equal(ed.models.day.cost, 30)
   const html = renderEdition(ed)
   assert.ok(html.includes('class="models"'))
-  assert.ok(html.includes("The model desk"))
+  assert.ok(html.includes("The models"))
   assert.ok(html.includes("Claude Opus 4.5"))
   assert.ok(html.includes("$30.00"))
 })
@@ -368,7 +434,9 @@ test("the page escapes what it prints and carries every section", () => {
   const html = renderEdition(compose(g))
   assert.ok(!html.includes("<script>alert(1)"))
   assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt; &amp; co"))
-  for (const s of ['class="front"', 'class="fold"', 'class="ahead', 'class="back"', "Unscramble yesterday", "@media print", "Reading time"]) assert.ok(html.includes(s), s)
+  for (const s of ['class="front"', 'class="fold"', 'class="ahead', "Your inkwell habit", "@media print", "Reading time"]) assert.ok(html.includes(s), s)
+  assert.ok(!html.includes('class="back"'), "the back page is gone")
+  assert.ok(!html.includes("Unscramble yesterday"), "no jumble")
   assert.ok(!/\bColor\./.test(html))
   assert.ok(plainText(html).split(/\s+/).length > 200)
 })
@@ -446,13 +514,18 @@ test("the index prints minutes as a number", () => {
 test("a free paper prints the Pro banner: a buy button and a blurred example of two desks", () => {
   const ed = compose(gathering())
   assert.equal(ed.pro.installed, false)
-  assert.equal(ed.pro.cta, "Buy a Pro key")
+  assert.equal(ed.pro.cta, "Get Inkwell Pro")
   const html = renderEdition(ed)
   assert.ok(html.includes('class="pro-preview"'))
-  assert.ok(html.includes("Your other desks, set in type"))
-  assert.match(html, /<a class="btn pro-btn" id="add-desks" href="inkwell-daily:\/\/desks"[^>]*>Buy a Pro key <span aria-hidden="true">→<\/span><\/a>/)
+  assert.ok(html.includes("Your apps, in your paper."))
+  assert.match(html, /<a class="btn pro-btn" id="add-desks" href="inkwell-daily:\/\/desks"[^>]*>Get Inkwell Pro <span aria-hidden="true">→<\/span><\/a>/)
   assert.ok(html.includes('data-paywall="inkwell-daily-pro"'))
-  for (const name of ["The Mail Bag", "The City Desk", "The Notebook", "The Day Book", "The Project Desk"]) assert.ok(html.includes(name), name + " is named")
+  for (const name of ["Gmail", "Slack", "Notion", "Google Calendar", "Basecamp"]) assert.ok(html.includes(name), name + " is named")
+  // The table names each section by its account and says what prints.
+  assert.ok(html.includes('class="pro-table"'))
+  assert.ok(html.includes("A few of the integrations, and what they print"))
+  assert.match(html, /<tr><th scope="row">Gmail<\/th><td>The day&#39;s mail, sorted:/)
+  assert.ok(html.includes(">App</th>") && html.includes(">What prints</th>"))
   assert.ok(html.includes("In the Inkwell app"))
   assert.ok(html.includes("Already have a key?"))
   // The example: two desks as they would print, hidden from screen readers,
@@ -591,23 +664,24 @@ test("a notice about the reader's own license stays off the web copy", () => {
 test("an installed Inkwell Pro takes the preview's place", () => {
   const html = renderEdition(compose(gathering({ proInstalled: true })))
   assert.ok(!html.includes('class="pro-preview"'))
-  assert.ok(!html.includes("Your other desks, set in type"))
+  assert.ok(!html.includes("Your apps, in your paper."))
 })
 
-test("plugin sections are printed escaped, with their meter and classifieds, and counted in the facts", () => {
+test("plugin sections are printed escaped and counted in the facts", () => {
   const extras = { sections: [{ source: "Mail", kicker: "The mail desk", headline: "29 threads, 3 waiting on you", deck: "", note: "", items: [{ time: "9:14 am", title: "<script>x</script>", detail: "Re: launch", tag: "reply" }] }],
-    meter: [{ label: "Threads", value: "29" }], classifieds: [{ kind: "WANTED", text: "A reply to Ada.", code: "" }] }
+    meter: [{ label: "Threads", value: "29" }] }
   const ed = compose(gathering({ extras: extras }))
   const html = renderEdition(ed)
   assert.ok(html.includes("29 threads, 3 waiting on you"))
   assert.ok(html.includes("&lt;script&gt;x&lt;/script&gt;"))
   assert.ok(!html.includes("<script>x</script>"))
-  assert.ok(html.includes("A reply to Ada."))
+  assert.ok(!html.includes('class="back"'), "the back page is gone")
+  assert.ok(!html.includes("Classifieds"), "no classifieds")
   assert.ok(!html.includes("from your agent logs and git, Mail"), "a desk's name stays out of the colophon")
   assert.match(factsText(ed), /29 threads, 3 waiting on you/)
 })
 
-test("the five desks print in their beats, with a directory on the back page", () => {
+test("the five desks print in their beats", () => {
   const html = renderEdition(compose(gathering({ extras: deskSet(), proInstalled: true })))
   const front = html.indexOf('<section class="front">'), mail = html.indexOf('id="mail-h"')
   const city = html.indexOf('id="city-h"'), notebook = html.indexOf('id="notebook-h"')
@@ -620,27 +694,22 @@ test("the five desks print in their beats, with a directory on the back page", (
   assert.match(html, /Wire closed/)
   assert.match(html, /Set offline/)
   assert.match(html, /Wire down/)
-  assert.match(html, /id="dir-h"/)
-  assert.match(html, /The Mail Bag/)
-  assert.match(html, /The City Desk/)
-  assert.match(html, /inkwell-daily:\/\/desk\?desk=gmail/)
-  assert.match(html, /inkwell-daily:\/\/desk\?desk=slack/)
+  assert.ok(!html.includes('class="directory"'), "no integrations directory")
 })
 
-test("a closed desk leaves no slot and appears only in the directory", () => {
+test("a closed desk leaves no slot and prints nowhere", () => {
   const extras = deskSet()
   extras.desks[1] = Object.assign({}, extras.desks[1], { state: "closed", section: null })
   const html = renderEdition(compose(gathering({ extras: extras, proInstalled: true })))
   assert.ok(!html.includes('id="city-h"'), "no slot for a closed desk")
-  assert.match(html, /The City Desk/)
-  assert.match(html, /Not connected/)
-  assert.match(html, /Connect →/)
+  assert.ok(!html.includes("The City"), "no directory line for a closed desk")
+  assert.ok(!html.includes('class="directory"'), "no integrations directory")
 })
 
-test("the free paper carries no desk and no directory", () => {
+test("the free paper carries no desk", () => {
   const html = renderEdition(compose(gathering()))
   assert.ok(!/class="slot(?:\s|")/.test(html), "no desk slot")
-  assert.ok(!html.includes('class="directory'), "no desk directory")
+  assert.ok(!html.includes('class="directory"'), "no integrations directory")
   assert.ok(!html.includes("pro:start"), "no Pro markers")
   assert.ok(html.includes('class="pro-preview"'), "the free paper carries the Pro preview")
 })
@@ -658,15 +727,15 @@ test("desk content is escaped in its slot", () => {
 test("the web copy and the share card never carry a desk", () => {
   const ed = compose(gathering({ extras: deskSet(), proInstalled: true }))
   const web = webCopy(renderEdition(ed)).html
-  assert.ok(!/The Mail Bag|29 emails|Reconnect Slack|Standing notices|Basecamp|pro:start/.test(web), "no desk in the web copy")
+  assert.ok(!/The Mail Bag|29 emails|Reconnect Slack|Basecamp|pro:start/.test(web), "no desk in the web copy")
   const card = renderShareCard(ed)
   assert.ok(!/The Mail Bag|29 emails|Basecamp/.test(card), "no desk in the share card")
 })
 
 test("the free paper's web copy keeps the Pro preview", () => {
   const web = webCopy(renderEdition(compose(gathering()))).html
-  assert.ok(web.includes("The Pro desks"))
-  assert.ok(web.includes('<span class="btn pro-btn">Buy a Pro key <span aria-hidden="true">→</span></span>'), "the button is plain text on the public copy")
+  assert.ok(web.includes("25+ integrations"))
+  assert.ok(web.includes('<span class="btn pro-btn">Get Inkwell Pro <span aria-hidden="true">→</span></span>'), "the button is plain text on the public copy")
   assert.ok(web.includes('<span class="pro-tag">Example</span>'), "the example is marked on the public copy too")
   assert.ok(!web.includes("inkwell-daily://desks"), "no link that only works on this Mac")
   assert.ok(!web.includes("pro:start"))

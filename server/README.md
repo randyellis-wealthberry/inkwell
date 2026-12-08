@@ -56,6 +56,7 @@ curl -s -H "Authorization: Bearer $LICENSE" \
 | `GET /connect?t=` | No license. Verifies a signed token from an integrations card, then redirects to Composio. |
 | `GET /desk/:id` | One desk, shaped. `id` is `gmail`, `slack`, `notion`, `calendar` or `basecamp`. |
 | `GET /integrations` | `{ ok, integrations, total, connected }`. The 25 most popular Composio toolkits, each with `connected`. |
+| `POST /telemetry` | `{ v, events }`. Anonymous performance events, 1 KB, allowlisted fields only. No IP or headers are stored; 204 on success. |
 | `GET /sections` | `{ ok, sections }`. The reader folds, grouped by desk. `?date=YYYY-MM-DD&tz=Area/City`. |
 | `GET /license` | `{ ok, plan, major }`. What the key is, for the app's Pro badge: `subscription`, `lifetime` (with its major version) or `comp`. |
 | `GET /plans` | No license. `{ ok, plans: [{ id, url }] }`, the checkout links for the Buy buttons. |
@@ -108,8 +109,8 @@ The sandbox is off: it runs arbitrary code and sits outside Composio's zero-data
 
 | Section | Toolkit | Tool |
 | --- | --- | --- |
-| The Code Desk | `github` | `GITHUB_LIST_ISSUES_ASSIGNED_TO_THE_AUTHENTICATED_USER` |
-| The Code Desk | `linear` | `LINEAR_GET_CURRENT_USER`, `LINEAR_LIST_LINEAR_ISSUES` |
+| The Code Report | `github` | `GITHUB_LIST_ISSUES_ASSIGNED_TO_THE_AUTHENTICATED_USER` |
+| The Code Report | `linear` | `LINEAR_GET_CURRENT_USER`, `LINEAR_LIST_LINEAR_ISSUES` |
 | The Shelf | `googledrive` | `GOOGLEDRIVE_LIST_FILES` |
 
 Adding an integration is one entry in that file: the toolkit, its read tool, and a `shape`. The session's tool allowlist is derived from it, so a tool that is not in the registry cannot run.
@@ -136,6 +137,10 @@ To issue a key, run `node scripts/new-license.mjs` and add the result to either;
 That ten minutes is the point. A session is cheap to recreate and carries the user's identity, so its lifetime is the longest a revocation can lag behind. It is what makes revocation work on more than one instance without a shared store.
 
 Each license gets `INKWELL_RATE_LIMIT` calls an hour (default 60) and `INKWELL_MAX_IN_FLIGHT` desk calls open at once (default 2). Over budget, the answer is `429` with a `Retry-After`. The buckets are in memory, so with several instances a license gets one budget per instance — approximate rather than wrong at this scale, and the first thing to move to a shared store if it grows.
+
+### Demo keys
+
+A key in `INKWELL_DEMO_LICENSES` (comma separated) is a comp license whose five desks are always connected and always full of made-up mail, Slack messages, Notion pages, calendar events and Basecamp to-dos (`lib/demo.js`). Its requests never reach Composio: every Composio call for a demo user goes to a stand-in client, which answers each desk's one tool with raw output in the toolkit's shape, so the real shaping in `lib/desks.js` still runs. Times come from the edition's dates, so any day prints a full paper. Generate demo keys with `node scripts/new-license.mjs`; the placeholder rules apply to them as to any key.
 
 ### Purchased keys (Lemon Squeezy)
 

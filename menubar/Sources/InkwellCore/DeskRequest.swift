@@ -31,10 +31,10 @@ public struct DeskRequest: Equatable, Sendable {
     public var name: String {
         switch desk {
         case "gmail": return "Gmail · The Mail Bag"
-        case "slack": return "Slack · The City Desk"
+        case "slack": return "Slack · The City"
         case "notion": return "Notion · The Notebook"
         case "calendar": return "Google Calendar · The Day Book"
-        default: return "Basecamp · The Project Desk"
+        default: return "Basecamp · The Project"
         }
     }
 
@@ -48,6 +48,12 @@ public struct DeskRequest: Equatable, Sendable {
         }
     }
 
+    /// The toolkit slug on the paper's Integrations page, where every desk is
+    /// now connected. Calendar's catalogue name is longer than our own.
+    public var slug: String {
+        desk == "calendar" ? "googlecalendar" : desk
+    }
+
     public var actionLabel: String {
         switch action {
         case "reconnect": return "Reconnect"
@@ -59,10 +65,10 @@ public struct DeskRequest: Equatable, Sendable {
 
     public var instruction: String {
         switch action {
-        case "reconnect": return "Reconnect \(product) in the Pro sheet."
-        case "connect": return "Connect \(product) in the Pro sheet."
-        case "retry": return "Set a new edition to try the desk again."
-        default: return "Open the Pro sheet to reconnect or change this desk."
+        case "reconnect": return "Reconnect \(product) on the paper's Integrations page."
+        case "connect": return "Connect \(product) on the paper's Integrations page."
+        case "retry": return "Set a new edition to try the integration again."
+        default: return "Manage \(product) on the paper's Integrations page."
         }
     }
 }

@@ -12,12 +12,17 @@ final class PaperWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
     private let window: NSWindow
     private let webView: WKWebView
     private var current: URL?
+    private var sidebarWidth: NSLayoutConstraint!
+    private var sidebarHost: NSHostingView<PaperSidebar>!
+    private var tabHost: NSHostingView<PaperPanelTab>!
+    private var sidebarCollapsed = UserDefaults.standard.bool(forKey: "paperSidebarCollapsed")
     var onRate: ((PortraitRating) -> Void)?
     var onClose: (() -> Void)?
     var onShare: ((ShareRequest) -> Void)?
     var onDesk: ((DeskRequest?) -> Void)?
+    var onPro: (() -> Void)?
 
-    init(bar: PaperBar) {
+    init(model: InkwellModel) {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         webView = WKWebView(frame: .zero, configuration: config)
@@ -33,31 +38,104 @@ final class PaperWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
         super.init()
         window.title = "Inkwell"
         window.isReleasedWhenClosed = false
-        window.minSize = NSSize(width: 420, height: 400)
-        // The theme bar on top, the paper filling the rest.
-        let barView = NSHostingView(rootView: bar)
-        let stack = NSStackView(views: [barView, webView])
-        stack.orientation = .vertical
-        stack.spacing = 0
-        stack.setHuggingPriority(.defaultHigh, for: .vertical)
-        barView.setContentHuggingPriority(.required, for: .vertical)
-        webView.setContentHuggingPriority(.defaultLow, for: .vertical)
-        window.contentView = stack
+        window.minSize = NSSize(width: 620, height: 400)
+        // The theme panel on the left, the paper filling the rest. The panel
+        // folds to a rail and tells us its width, so the paper gets it back.
+        let sidebar = NSHostingView(rootView: PaperSidebar(model: model) { [weak self] collapsed in
+            self?.setSidebar(collapsed: collapsed)
+        })
+        sidebar.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        sidebar.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        sidebar.translatesAutoresizingMaskIntoConstraints = false
+        webView.translatesAutoresizingMaskIntoConstraints = false
+
+        let content = NSView()
+        content.addSubview(sidebar)
+        content.addSubview(webView)
+
+        // The page tab rides the panel's trailing edge, above the paper.
+        let tab = NSHostingView(rootView: PaperPanelTab())
+        tab.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(tab)
+        tabHost = tab
+
+        let width = sidebar.widthAnchor.constraint(
+            equalToConstant: PaperSidebar.width(collapsed: sidebarCollapsed)
+        )
+        sidebarWidth = width
+        sidebarHost = sidebar
+        NSLayoutConstraint.activate([
+            sidebar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            sidebar.topAnchor.constraint(equalTo: content.topAnchor),
+            sidebar.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            width,
+            webView.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
+            webView.topAnchor.constraint(equalTo: content.topAnchor),
+            webView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            webView.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            tab.widthAnchor.constraint(equalToConstant: PaperPanelTab.width),
+            tab.heightAnchor.constraint(equalToConstant: PaperPanelTab.height),
+            tab.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -PaperPanelTab.inset),
+            tab.centerYAnchor.constraint(equalTo: content.centerYAnchor)
+        ])
+        window.contentView = content
         window.delegate = self
         window.setFrameAutosaveName("InkwellPaper")
         if !window.setFrameUsingName("InkwellPaper") { window.center() }
         webView.navigationDelegate = self
     }
 
+    /// Give the sidebar its width back, or take it away, easing the paper in.
+    private func setSidebar(collapsed: Bool) {
+        sidebarCollapsed = collapsed
+        guard !sidebarHost.isHidden else { return }
+        setSidebarWidth(PaperSidebar.width(collapsed: collapsed), animated: true)
+    }
+
+    /// The theme panel belongs to an edition; the index and the integrations
+    /// page get the whole window.
+    private func setSidebarVisible(_ visible: Bool, animated: Bool) {
+        sidebarHost.isHidden = !visible
+        tabHost.isHidden = !visible
+        setSidebarWidth(visible ? PaperSidebar.width(collapsed: sidebarCollapsed) : 0, animated: animated)
+    }
+
+    private func setSidebarWidth(_ width: CGFloat, animated: Bool) {
+        guard sidebarWidth.constant != width else { return }
+        if animated {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.18
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                context.allowsImplicitAnimation = true
+                sidebarWidth.animator().constant = width
+            }
+        } else {
+            sidebarWidth.constant = width
+        }
+    }
+
+    private static func isEdition(_ url: URL) -> Bool {
+        url.lastPathComponent.range(
+            of: #"^\d{4}-\d{2}-\d{2}\.html$"#,
+            options: .regularExpression
+        ) != nil
+    }
+
     var isVisible: Bool { window.isVisible }
 
-    func show(_ file: URL) {
+    func show(_ file: URL, activate: Bool = true) {
         current = file
+        setSidebarVisible(Self.isEdition(file), animated: false)
         // Back issues sit beside it, so the whole editions folder is readable.
         webView.loadFileURL(file, allowingReadAccessTo: file.deletingLastPathComponent())
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
+        if activate {
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            // The first-run window stays in front; the paper waits behind it.
+            window.orderFront(nil)
+        }
     }
 
     /// A new edition was set: show it if the window is open.
@@ -107,12 +185,16 @@ final class PaperWindow: NSObject, WKNavigationDelegate, NSWindowDelegate {
             if let request = ShareRequest(url: url) { onShare?(request) }
             if let request = DeskRequest(url: url) { onDesk?(request) }
             else if url.host == "desks" { onDesk?(nil) }
+            else if url.host == "pro" { onPro?() }
             decisionHandler(.cancel)
         case "file":
             // Only the editions folder; anything else goes nowhere.
             let folder = current?.deletingLastPathComponent().standardizedFileURL.path ?? ""
             let allowed = !folder.isEmpty && url.standardizedFileURL.path.hasPrefix(folder + "/")
-            if allowed && action.targetFrame?.isMainFrame != false { current = url }
+            if allowed && action.targetFrame?.isMainFrame != false {
+                current = url
+                setSidebarVisible(Self.isEdition(url), animated: true)
+            }
             decisionHandler(allowed ? .allow : .cancel)
         case "https", "http":
             // The page's fonts load; links a person clicks open in the browser.

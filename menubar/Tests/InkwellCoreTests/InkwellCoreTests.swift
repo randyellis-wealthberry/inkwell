@@ -122,14 +122,19 @@ func shareLinks() {
 func deskLinks() {
     let manage = DeskRequest(url: URL(string: "inkwell-daily://desk?desk=gmail")!)
     #expect(manage?.desk == "gmail")
+    #expect(manage?.slug == "gmail")
     #expect(manage?.action == "manage")
     #expect(manage?.name == "Gmail · The Mail Bag")
-    #expect(manage?.instruction.contains("Pro sheet") == true)
+    #expect(manage?.instruction.contains("Integrations page") == true)
 
     let reconnect = DeskRequest(url: URL(string: "inkwell-daily://desk?desk=slack&action=reconnect")!)
     #expect(reconnect?.desk == "slack")
     #expect(reconnect?.action == "reconnect")
-    #expect(reconnect?.name == "Slack · The City Desk")
+    #expect(reconnect?.name == "Slack · The City")
+
+    // The paper's card is named for Composio's toolkit, not our slot.
+    #expect(DeskRequest(url: URL(string: "inkwell-daily://desk?desk=calendar")!)?.slug == "googlecalendar")
+    #expect(DeskRequest(url: URL(string: "inkwell-daily://desk?desk=project")!)?.slug == "basecamp")
 
     #expect(DeskRequest(url: URL(string: "inkwell-daily://desk?desk=mail&action=manage")!)?.desk == "gmail", "the slot id maps to the product")
     #expect(DeskRequest(url: URL(string: "inkwell-daily://desk?desk=../../etc")!) == nil)
@@ -174,8 +179,37 @@ func hostedDeskMissing() async {
 
     let failed = HostedDeskClient(base: base, license: "dev") { _ in (Data(), 500) }
     let result = await failed.status()
-    #expect(result.label == "Proxy unreachable")
+    #expect(result.label == "Couldn't check")
     #expect(result.connected == false)
+    #expect(result.canRetry)
+
+    let busy = HostedDeskClient(base: base, license: "dev") { _ in (Data(#"{"ok":false,"error":"busy"}"#.utf8), 429) }
+    let refused = await busy.status()
+    #expect(refused.status == "busy")
+    #expect(refused.label == "Service busy")
+    #expect(refused.error?.contains("busy") == true)
+    #expect(refused.canRetry)
+
+    let limited = HostedDeskClient(base: base, license: "dev") { _ in (Data(#"{"ok":false,"error":"rate limited"}"#.utf8), 429) }
+    let throttled = await limited.status()
+    #expect(throttled.label == "Service busy")
+    #expect(throttled.error?.contains("too many checks") == true)
+    #expect(throttled.canRetry)
+
+    let off = HostedDeskClient(base: base, license: "dev") { _ in throw URLError(.cannotConnectToHost) }
+    let unreachable = await off.status()
+    #expect(unreachable.status == "unreachable")
+    #expect(unreachable.label == "Can't reach the service")
+    #expect(unreachable.canRetry)
+
+    // The service's own desk error keeps its message, and asks for a reconnect.
+    let reported = HostedDeskClient(base: base, license: "dev") { _ in
+        (Data(#"{"ok":true,"connected":false,"status":"error","error":"Composio refused the token."}"#.utf8), 200)
+    }
+    let deskError = await reported.status()
+    #expect(deskError.label == "Couldn't check")
+    #expect(deskError.error == "Composio refused the token.")
+    #expect(!deskError.canRetry)
 }
 
 @Test("The hosted desk tells an ended subscription, a refused key and an unavailable check apart")
@@ -227,6 +261,13 @@ func proStatusFromService() async {
 
     let sub = HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":true,"plan":"subscription","major":null}"#.utf8), 200) }
     #expect(await sub.license() == .active(plan: "subscription", major: nil))
+
+    let comp = HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":true,"plan":"comp","major":null}"#.utf8), 200) }
+    let unlocked = await comp.license()
+    #expect(unlocked == .active(plan: "comp", major: nil))
+    #expect(unlocked.planLabel == "Unlocked", "a comp key reads Unlocked")
+    #expect(unlocked.planMenuLabel == "Unlocked", "settings and the menu bar say unlocked")
+    #expect(unlocked.menuTitle == "Inkwell Pro · Unlocked")
 
     let ended = HostedDeskClient(base: base, license: "k") { _ in (Data(#"{"ok":false,"error":"expired"}"#.utf8), 401) }
     let expired = await ended.license()

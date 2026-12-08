@@ -214,7 +214,7 @@ function create(opts) {
       const accounts = await (await client()).connectedAccounts.list({ userId })
       const list = Array.isArray(accounts) ? accounts : (accounts && accounts.items) || []
       const on = new Set(list.filter(a => a && a.status === "ACTIVE" && a.toolkit).map(a => a.toolkit.slug))
-      return withState(items, on, limit)
+      return withState(items, on, limit, Object.keys(TOOLS))
     },
 
     async execute(userId, slug, args) {

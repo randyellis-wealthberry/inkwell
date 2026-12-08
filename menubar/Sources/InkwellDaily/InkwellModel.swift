@@ -10,7 +10,6 @@ struct InkwellTheme: Identifiable, Sendable, Hashable {
     let name: String
 
     static let all: [InkwellTheme] = [
-        .init(id: "milestone", name: "Auto-advance"),
         .init(id: "auto", name: "Auto"),
         .init(id: "firstlight", name: "First Light"),
         .init(id: "sunday", name: "Sunday Paper"),
@@ -60,6 +59,42 @@ struct InkwellFont: Identifiable, Sendable, Hashable {
     ]
 }
 
+/// The pages of the one Settings window, listed in its sidebar. Deep links
+/// (`inkwell-daily://pro`, the menu's Pro entry) pick one and bring it up.
+enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
+    case general
+    case appearance
+    case headlines
+    case pro
+    case privacy
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: return "General"
+        case .appearance: return "Appearance"
+        case .headlines: return "Headlines"
+        case .pro: return "Inkwell Pro"
+        case .privacy: return "Privacy"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .general: return "slider.horizontal.3"
+        case .appearance: return "paintbrush"
+        case .headlines: return "newspaper"
+        case .pro: return "checkmark.seal"
+        case .privacy: return "hand.raised"
+        }
+    }
+
+    var kicker: String {
+        self == .pro ? "Inkwell Pro" : title
+    }
+}
+
 @Observable
 @MainActor
 final class InkwellModel {
@@ -70,7 +105,11 @@ final class InkwellModel {
 
     var hour = 5
     var notify = true
-    var theme = "milestone"
+    var theme = "auto"
+    /// Anonymous performance data, from config.json's "telemetry".
+    var telemetryEnabled = false
+    /// Whether the first-run setup has been completed.
+    var onboarded = false
     var font = "inkwell"
     var isApplying = false
     /// What the Paper window is previewing; it equals theme and font until
@@ -79,7 +118,7 @@ final class InkwellModel {
     /// Grain and creases over the paper, from config.json's "texture".
     var grain = false
     var creases = false
-    var draftTheme = "milestone"
+    var draftTheme = "auto"
     var draftFont = "inkwell"
     var draftLook = "table"
     var desk = DeskSettings()
@@ -112,11 +151,20 @@ final class InkwellModel {
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored var onStatusChange: (() -> Void)?
     @ObservationIgnored var onDeskAction: ((DeskRequest?) -> Void)?
+    /// The paper's "Plan & license" link, which opens the Pro window.
+    @ObservationIgnored var onProAction: (() -> Void)?
+    /// Opens the paper's Integrations page from Settings and closes Settings.
+    @ObservationIgnored var onOpenIntegrations: (() -> Void)?
+    /// Runs the first-time setup again, from Settings.
+    @ObservationIgnored var onRunSetup: (() -> Void)?
+    /// The page the Settings window is on, so a link can turn the page.
+    var settingsPage: SettingsPage = .general
     @ObservationIgnored private var hasDraftInFlight = false
     /// When, and for which key and service, Pro was last checked.
     @ObservationIgnored private var proCheckedAt: Date?
     @ObservationIgnored private var proCheckedFor = ""
     @ObservationIgnored private var proTask: Task<Void, Never>?
+    @ObservationIgnored private var desksTask: Task<Void, Never>?
     @ObservationIgnored private var purchaseTask: Task<Void, Never>?
     /// One settings save (and restyle) runs at a time; a change made while
     /// one is running is picked up by a second pass, so the last pick wins.
@@ -128,11 +176,12 @@ final class InkwellModel {
     @ObservationIgnored private var isPreviewing = false
     @ObservationIgnored private var previewPending = false
     @ObservationIgnored private lazy var paper: PaperWindow = {
-        let window = PaperWindow(bar: PaperBar(model: self))
+        let window = PaperWindow(model: self)
         window.onRate = { [weak self] rating in self?.ratePortrait(rating) }
         window.onClose = { [weak self] in self?.paperClosed() }
         window.onShare = { [weak self] request in self?.share(request) }
         window.onDesk = { [weak self] request in self?.onDeskAction?(request) }
+        window.onPro = { [weak self] in self?.onProAction?() }
         return window
     }()
 
@@ -174,8 +223,11 @@ final class InkwellModel {
         // While a change is being saved, the file on disk is older than the
         // pick on screen; reading it now would snap the picker back.
         if !isCommitting {
+            telemetryEnabled = (config["telemetry"] as? String) == "anonymous"
+            onboarded = (config["onboarded"] as? Bool) == true
             if let value = config["theme"] as? String, !value.isEmpty {
-                theme = value
+                // "milestone" was the old auto-advance setting; Auto replaces it.
+                theme = ["milestone", "earned", "advance", "autoadvance"].contains(value.lowercased()) ? "auto" : value
             }
             if let value = config["font"] as? String, !value.isEmpty {
                 font = value
@@ -268,8 +320,8 @@ final class InkwellModel {
         }
         guard let client = hostedClient() else {
             pro = .unverified(desk.proxyUrl.isEmpty
-                ? "Set the desks service address in Inkwell Pro settings."
-                : "The desks service must use https, or http to this machine.")
+                ? "Set the integrations service address in Inkwell Pro settings."
+                : "The integrations service must use https, or http to this machine.")
             onStatusChange?()
             return
         }
@@ -417,14 +469,20 @@ final class InkwellModel {
         setDesk(next)
     }
 
-    /// Each desk's connection, asked of the service at once.
+    /// Each desk's connection, asked one at a time. The service allows two
+    /// checks in flight per license, and a burst of five would refuse three
+    /// of them as busy.
     func refreshDesks() {
         guard pro.isPro, let client = hostedClient() else { return }
-        for item in ProDesk.all {
-            Task {
+        guard desksTask == nil else { return }
+        desksTask = Task {
+            for item in ProDesk.all {
+                if Task.isCancelled { break }
                 let status = await client.status(toolkit: item.id)
+                if Task.isCancelled { break }
                 self.deskStatus[item.id] = status
             }
+            self.desksTask = nil
         }
     }
 
@@ -441,8 +499,11 @@ final class InkwellModel {
             do {
                 let url = try await client.connect(toolkit: id)
                 NSWorkspace.shared.open(url)
-                for _ in 0..<60 {
-                    try? await Task.sleep(for: .seconds(2))
+                // Two minutes of watching, at five seconds apart: a check
+                // every two seconds would spend the license's whole hourly
+                // budget on one sign-in.
+                for _ in 0..<24 {
+                    try? await Task.sleep(for: .seconds(5))
                     let status = await client.status(toolkit: id)
                     self.deskStatus[id] = status
                     if status.connected { break }
@@ -502,15 +563,72 @@ final class InkwellModel {
 
     // The paper opens in its own window; the CLI marks the morning read and
     // says which file to show.
-    func openPaper(_ date: String? = nil) {
+    func openPaper(_ date: String? = nil, activate: Bool = true) {
         run(["open", "--no-browser"] + (date.map { [$0] } ?? [])) { result in
             self.refresh()
-            if case .success(let output) = result, let file = Self.path(output) { self.paper.show(file) }
+            if case .success(let output) = result, let file = Self.path(output) {
+                self.paper.show(file, activate: activate)
+            }
         }
     }
 
     func openInBrowser() {
         run(["open"]) { _ in self.refresh() }
+    }
+
+    /// Turn the anonymous performance data on or off. Turning it on records
+    /// the disclosure version through the CLI, so the consent is in one place.
+    func setTelemetry(_ on: Bool) {
+        run(["telemetry", on ? "on" : "off"] + (on ? ["--accept"] : [])) { _ in
+            self.refreshConfig()
+        }
+    }
+
+    /// An allowlisted event, only while the reader has opted in.
+    func recordTelemetry(_ event: String, _ props: [String] = []) {
+        guard telemetryEnabled else { return }
+        run(["telemetry", "record", event] + props) { _ in }
+    }
+
+    /// What the setup probe found, for the first-run window.
+    func loadSetup(completion: @escaping (SetupInfo?) -> Void) {
+        run(["setup"]) { result in
+            guard case .success(let output) = result,
+                  let data = output.data(using: .utf8),
+                  let info = try? JSONDecoder().decode(SetupInfo.self, from: data) else {
+                completion(nil)
+                return
+            }
+            completion(info)
+        }
+    }
+
+    var isPaperVisible: Bool { paper.isVisible }
+
+    func markOnboarded() {
+        onboarded = true
+        try? ConfigStore.set("onboarded", true, at: InkwellPaths.configFile())
+    }
+
+    /// The paper's Integrations page: the one list of apps, set by Pro.
+    func integrationsPage() -> URL? {
+        let url = InkwellPaths.dataDirectory().appendingPathComponent("editions/integrations.html")
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// Show the Integrations page in the paper window, scrolled to `anchor`'s
+    /// card when one is given. False when Pro hasn't set the page yet, so the
+    /// caller can fall back to the Pro window.
+    @discardableResult
+    func openIntegrations(anchor: String? = nil) -> Bool {
+        guard var url = integrationsPage() else { return false }
+        if let anchor, !anchor.isEmpty,
+           var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            parts.fragment = anchor
+            if let withFragment = parts.url { url = withFragment }
+        }
+        paper.show(url)
+        return true
     }
 
     private static func path(_ output: String) -> URL? {
@@ -522,7 +640,7 @@ final class InkwellModel {
         status.latest.map { InkwellPaths.dataDirectory().appendingPathComponent("editions/\($0.date).html") }
     }
 
-    func buildNow() {
+    func buildNow(completion: ((Bool) -> Void)? = nil) {
         guard !isBuilding else { return }
         isBuilding = true
         lastError = nil
@@ -530,7 +648,12 @@ final class InkwellModel {
             self.isBuilding = false
             // On failure, lastError is already set by run.
             self.refresh()
-            if case .success = result { self.paper.reload(self.latestFile) }
+            var success = false
+            if case .success = result {
+                success = true
+                self.paper.reload(self.latestFile)
+            }
+            completion?(success)
         }
     }
 

@@ -7,17 +7,16 @@ Inkwell is the desktop port of the [Omarchy plugin](https://github.com/wealthber
 ## What's on the page
 
 - **The front page.** Yesterday's agent work, ranked by what came of it (commits, files edited, artifacts published), with the prompts you typed quoted.
-- **The meter and the repo desk.** Prompts per agent, and short briefs on each repo's latest commits.
+- **The meter and the repo report.** Prompts per agent, and short briefs on each repo's latest commits.
 - **Weather.** Yesterday from Open-Meteo, with an hourly line, rain, wind, sunrise and sunset, and a two-day outlook.
 - **Your week in agents.** Prompts typed per day for the last seven days.
 - **The usage line.** A 14-day line of tokens — or prompts when there are no tokens — with a forecast for tomorrow and a plain-language blurb.
 - **Your inkwell habit.** A five-week ledger of the mornings you opened the paper, with the run, the best run, and the month's count. Opening an edition with `inkwell-daily open` marks the morning; the next edition shows it.
-- **The perks.** Milestone themes unlocked by the mornings you've opened the paper: First Light at 3, Sunday Paper at 7, Nocturne at 14, Sepia at 30, Gilt at 60, Century at 100. Themes stay unlocked; Auto-advance uses your newest earned theme, and Auto follows your Mac's light or dark.
-- **The Pro preview.** Until Inkwell Pro is on, the paper carries one “The Pro desks” standing feature after the front: a banner in a dotted outline that names the five desks (Gmail, Slack, Notion, Google Calendar and Basecamp), shows a blurred example of the Mail Bag and the City Desk as they would print (made-up mail and messages, marked as an example), and has a **Buy a Pro key** button that opens the menu bar app's Pro window (`inkwell-daily://desks`). On the published web copy the button is plain text.
-- **The model desk.** Yesterday's models and the month to date, ranked by tokens, with a price: OpenCode's own cost where it records one, otherwise estimated at published list prices. It reads Claude Code and Codex token counts, and OpenCode's own model, token and cost records. Any model and provider can appear.
+- **The perks.** Milestone themes unlocked by the mornings you've opened the paper: First Light at 3, Sunday Paper at 7, Nocturne at 14, Sepia at 30, Gilt at 60, Century at 100. Themes stay unlocked once earned; Auto follows your Mac's light or dark, and any theme you've earned can be chosen.
+- **The Pro preview.** Until Inkwell Pro is on, the paper carries one “Your apps, in your paper” standing feature after the front: a banner in a dotted outline headed “Your apps, in your paper,” a table of five example integrations (Gmail, Slack, Notion, Google Calendar and Basecamp) and what each prints, a line pointing at the 25+ integrations in the library, a blurred example of the Mail Bag and the City as they would print (made-up mail and messages, marked as an example), and a **Get Inkwell Pro** button that opens the menu bar app's Pro window (`inkwell-daily://desks`). On the published web copy the button is plain text.
+- **The model report.** Yesterday's models and the month to date, ranked by tokens, with a price: OpenCode's own cost where it records one, otherwise estimated at published list prices. It reads Claude Code and Codex token counts, and OpenCode's own model, token and cost records. Any model and provider can appear.
 - **The integration library.** With Inkwell Pro installed, the paper carries an **Integrations** button beside **All editions**. It opens a card library of the 25 most popular Composio integrations, each marked **Enabled** or **Not enabled**, with a link back to the paper.
-- **The Code Desk and The Shelf.** When GitHub, Linear or Google Drive is connected, the paper prints a fold for what is waiting: assigned issues and review work, or the files touched yesterday. A fold appears only when its reader has something to say; a quiet connection still shows as a card in **The wires**.
-- **The back page.** A jumble made from the day's names, an almanac (theme, wallpaper, free disk), and classifieds made of real loose ends: uncommitted changes, an expired `gh` sign-in.
+- **The Code Report and The Shelf.** When GitHub, Linear or Google Drive is connected, the paper prints a fold for what is waiting: assigned issues and review work, or the files touched yesterday. A fold appears only when its reader has something to say; a quiet connection still shows as a card in **The wires**. Every fold, wire card and integration carries the service's own mark (or its printed monogram) beside its name, set in ink like the rest of the page.
 - **Back issues, the Sunday magazine, corrections, the late-edition seal, the reading time and your streak**, all as in the original.
 
 ## Requirements
@@ -31,7 +30,7 @@ Inkwell is the desktop port of the [Omarchy plugin](https://github.com/wealthber
 - `curl` (built into macOS, and into Windows 10 1803 and later as `curl.exe`)
 - Optional: ImageMagick (`magick`) for smaller photos. On a Mac, the built-in `sips` is used instead. Without either, the desktop picture goes in at full size if it's under 6 MB.
 - Optional: the [Claude Code](https://claude.com/claude-code) CLI, only for the `prose` and `web` settings
-- Optional: SQLite's `sqlite3` on your PATH, only to read OpenCode's history for the model desk. macOS ships it; without it the desk still reports Claude Code and Codex.
+- Optional: SQLite's `sqlite3` on your PATH, only to read OpenCode's history for the model report. macOS ships it; without it the report still includes Claude Code and Codex.
 
 ## Install
 
@@ -137,6 +136,12 @@ The macOS `.pkg` installs a native menu bar app alongside the command. It
 shows the newest edition and headline, opens today's paper, sets yesterday's
 edition on demand, changes the theme, and has Settings and Launch at Login.
 
+The front page can also leave the menu bar. Use the detach button in the
+panel's footer, or **View ▸ Detach to Desktop** (⇧⌘D), to leave it on the
+desktop as a window of its own; the same button or **View ▸ Attach to Menu
+Bar** hangs it back under the icon. The window can be dragged anywhere and
+keeps that place while the app runs.
+
 If your Mac hides the menu bar automatically, move the pointer to the top of
 the screen to see it. The app is also attached to each release as
 `InkwellDaily-menubar-macos-arm64.zip` or `-x64.zip`, and it requires macOS 14
@@ -151,13 +156,15 @@ the menu bar app.
 | `inkwell-daily open [YYYY-MM-DD]` | Read the newest edition, or that day's, in your browser |
 | `inkwell-daily index` | Every edition |
 | `inkwell-daily status` | `{"latest":…,"unread":…,"run":…,"checkedToday":…,"web":…}` |
-| `inkwell-daily theme [id]` | The milestone themes you've unlocked; set one, `auto`, or `milestone` for auto-advance |
+| `inkwell-daily theme [id]` | The themes you've unlocked; set one, or `auto` to follow the Mac's light or dark |
 | `inkwell-daily font [id]` | List or set the paper's Google Font pairing |
 | `inkwell-daily style [id]` | List the paper's looks, or set one: `table`, `sky`, `space`, `nomad`, `overlook`, `tropical`, `flat` |
 | `inkwell-daily trend [--days N] [--date D] [--json]` | Tokens and prompts per day, with a forecast |
 | `inkwell-daily publish [--dry-run]` | Put the newest edition on claude.ai |
 | `inkwell-daily web` | The claude.ai link |
 | `inkwell-daily config` | Where the settings file is, and what's in it |
+| `inkwell-daily telemetry [on --accept\|off\|show\|send]` | Anonymous performance data: off by default; `show` prints the exact payload |
+| `inkwell-daily location [place\|--clear]` | Where the weather is for: pin any town (`location "Hobbs, New Mexico"`), or `--clear` to let the machine choose |
 | `inkwell-daily sources` | The plugin sources that will report |
 
 ## Settings
@@ -170,7 +177,7 @@ the menu bar app.
   "notify": true,
   "prose": false,
   "web": false,
-  "theme": "milestone",
+  "theme": "auto",
   "font": "inkwell",
   "repos": ["~/code/my-app"],
   "latitude": 51.51,
@@ -183,14 +190,16 @@ the menu bar app.
 | Setting | Default | Description |
 | --- | --- | --- |
 | `hour` | `5` | The hour the morning run sets today's edition. `install` writes it here too |
-| `notify` | `true` | A notification when the paper arrives |
+| `notify` | `true` | A notification when the paper arrives. The app posts it, so it carries the Inkwell name and opens the paper on click; a CLI-only install falls back to the system notifier |
 | `prose` | `false` | Asks Claude Code (`claude -p`, no tools) to rewrite the headlines from the facts. Numbers it adds that aren't in the facts are dropped |
 | `web` | `false` | Publishes each edition to one private claude.ai link |
-| `theme` | `milestone` | `milestone` (auto-advance to the newest earned theme), `auto`, or an unlocked milestone theme (`firstlight`, `sunday`, `nocturne`, `sepia`, `gilt`, `century`) |
+| `theme` | `auto` | `auto` (follows your Mac's light or dark), or an unlocked theme (`firstlight`, `sunday`, `nocturne`, `sepia`, `gilt`, `century`) |
 | `font` | `inkwell` | A free Google Font pairing: `inkwell`, `broadsheet`, `gazette`, `modern`, `bodoni`, `weekend`, `literary` |
-| `repos` | `[]` | Extra git repositories for the repo desk. Every repo an agent session ran in that week is included anyway |
-| `latitude`, `longitude`, `place` | not set | Where the weather is for. Without them, wttr.in guesses from your IP address |
+| `repos` | `[]` | Extra git repositories for the repo report. Every repo an agent session ran in that week is included anyway |
+| `latitude`, `longitude`, `place` | not set | Where the weather is for. Without them the paper takes your IP address when its timezone matches your Mac's (a VPN doesn't), and otherwise the city your timezone is named for. `inkwell-daily location "Hobbs, New Mexico"` pins any town |
 | `units` | `auto` | `metric`, `imperial`, or `auto` from your locale |
+| `telemetry` | `off` | `anonymous` only after you accept the disclosure in Settings ▸ Privacy; never content or identifiers |
+| `telemetryUrl` | the hosted endpoint | Where anonymous events go; https only |
 
 Only commits under each repo's own `git config user.email` count as yours.
 
@@ -267,25 +276,27 @@ This works as in the Omarchy version. A short background Claude Code session (`c
 
 ## Inkwell Pro
 
-The free paper covers your agent logs, git and the weather. **Inkwell Pro** adds desks for the rest of your day: your mail first, then Slack, Notion, Google Calendar and Basecamp. Each one reads your own accounts through [Composio](https://composio.dev), and only through read-only tools: the session it runs in can fetch, list and search, and nothing else.
+The free paper covers your agent logs, git and the weather. **Inkwell Pro** adds integrations for the rest of your day: your mail first, then Slack, Notion, Google Calendar and Basecamp. Each one reads your own accounts through [Composio](https://composio.dev), and only through read-only tools: the session it runs in can fetch, list and search, and nothing else.
 
 Pro is built into the paper; there is nothing extra to install. Add your license key in the menu bar app's **Inkwell Pro** settings, or from a terminal:
 
 ```bash
-inkwell-daily pro activate <your license key> --url <your desks service>
-inkwell-daily pro status     # License: set (…1a2b)  Service: …  Desks: on
+inkwell-daily pro activate <your license key> --url <your integrations service>
+inkwell-daily pro status     # License: set (…1a2b)  Service: …  Integrations: on
 inkwell-daily sources        # gmail  Gmail  (inkwell-pro)
 ```
 
-The key is saved to `pro.json` beside the editions, mode `0600`, and is never printed. The Composio project key never travels with the paper. It is held by a small desks service (`server/README.md` in this repo), which checks each license and gives every customer their own Composio identity. A key bought through the store keeps the same connected accounts across upgrades.
+The key is saved to `pro.json` beside the editions, mode `0600`, and is never printed. The Composio project key never travels with the paper. It is held by a small integrations service (`server/README.md` in this repo), which checks each license and gives every customer their own Composio identity. A key bought through the store keeps the same connected accounts across upgrades.
 
-Turn a desk off in `config.json` with `"sources": { "gmail": { "enabled": false } }`.
+Turn an integration off in `config.json` with `"sources": { "gmail": { "enabled": false } }`.
 
-Without a license, the free paper prints one “The Pro desks” preview after the front: a banner in a dotted outline: the five desks named, a blurred example of the Mail Bag and the City Desk as they would print (made-up mail and messages, marked as an example, never your own), and a **Buy a Pro key** button. It opens the menu bar app's Pro window (`inkwell-daily://desks`), where Pro is bought or a key is added; on the published web copy it is plain text. If the desks service turns a key away, the preview comes back and says why, and its button says what to do: **Renew Inkwell Pro** for a subscription that ended, **Upgrade Inkwell Pro** for a lifetime key from an earlier version, **Check your Pro key** for one that wasn't accepted. A separately installed `inkwell-pro` package from before is skipped.
+Without a license, the free paper prints one “Your apps, in your paper” preview after the front: a banner in a dotted outline headed “Your apps, in your paper,” a table of five example integrations (Gmail, Slack, Notion, Google Calendar and Basecamp) and what each prints, a line pointing at the 25+ integrations in the library, a blurred example of the Mail Bag and the City as they would print (made-up mail and messages, marked as an example, never your own), and a **Get Inkwell Pro** button. It opens the menu bar app's Pro window (`inkwell-daily://desks`), where Pro is bought or a key is added; on the published web copy it is plain text. If the integrations service turns a key away, the preview comes back and says why, and its button says what to do: **Renew Inkwell Pro** for a subscription that ended, **Upgrade Inkwell Pro** for a lifetime key from an earlier version, **Check your Pro key** for one that wasn't accepted. A separately installed `inkwell-pro` package from before is skipped.
+
+**Where Pro goes next.** The agreed five-feature roadmap — The Editor's Brief, The Rack, Bound Volumes, The Clipping Service and The Newsroom — is in [`docs/ROADMAP.md`](docs/ROADMAP.md), with MoSCoW priorities, acceptance criteria and the order to build them.
 
 ### Writing your own source
 
-Plugins use the interface Inkwell Pro's desks are built on. List a package name or an absolute path in `config.json`'s `"plugins"`, and export:
+Plugins use the interface Inkwell Pro's integrations are built on. List a package name or an absolute path in `config.json`'s `"plugins"`, and export:
 
 ```js
 module.exports = {
@@ -312,17 +323,17 @@ Everything a source returns is treated as untrusted: it's cut to size, kept to p
 | Editions, index, settings, web copy, read ledger, price cache | `~/Library/Application Support/InkwellDaily` | `%LOCALAPPDATA%\InkwellDaily` |
 | Morning run log | same folder, `morning.log` | Task Scheduler history |
 
-It reads, but never writes: `~/.claude/projects`, `~/.codex/sessions`, `~/.local/share/opencode/opencode.db` (read-only, for the model desk), the git logs of your repos, and your wallpaper and dark-mode setting.
+It reads, but never writes: `~/.claude/projects`, `~/.codex/sessions`, `~/.local/share/opencode/opencode.db` (read-only, for the model report), the git logs of your repos, and your wallpaper and dark-mode setting.
 
 On macOS, everything the paper writes is readable only by you (folders 0700, files 0600). On Windows it lives under your own profile, which other standard users can't read.
 
 ## Privacy
 
-The editions quote your prompts and commit subjects, so treat the data folder as you would your shell history. The read ledger (`reads.json`) keeps only the days you opened the paper, never what you read. The builder only goes to the network for public data: Open-Meteo, wttr.in when no place is set, and models.dev for prices when neither Inkwell nor OpenCode already has them. `--offline` keeps it entirely local. The page loads its typefaces from Google Fonts. With `prose` or `web` on, the edition's facts or the whole page go to Claude.
+The editions quote your prompts and commit subjects, so treat the data folder as you would your shell history. The read ledger (`reads.json`) keeps only the days you opened the paper, never what you read. The builder only goes to the network for public data: Open-Meteo, wttr.in when no place is set, and models.dev for prices when neither Inkwell nor OpenCode already has them. `--offline` keeps it entirely local. The page loads its typefaces from Google Fonts. With `prose` or `web` on, the edition's facts or the whole page go to Claude. Anonymous performance data is off by default; if you opt in in Settings ▸ Privacy, a small daily summary — app and OS version, build success and duration, settings pages, theme, Pro state and integration names — goes to the telemetry endpoint, with no content, paths, keys, location or identifier. `telemetry show` prints the exact payload; `telemetry off` clears the queue. The full disclosure is in [`docs/TELEMETRY.md`](docs/TELEMETRY.md).
 
-That network list is the free paper. With a Pro desk on, that account's content — mail, messages, pages, events, to-dos — leaves the machine for your desks service and Composio, which is a different promise. `--offline`, or a desk left off, is the way to keep it local.
+That network list is the free paper. With a Pro integration on, that account's content — mail, messages, pages, events, to-dos — leaves the machine for your integrations service and Composio, which is a different promise. `--offline`, or an integration left off, is the way to keep it local.
 
-The model desk reads only model ids, token counts and costs from your agents' records; it never keeps their message text. OpenCode's recorded cost is used where it has one; the rest are list prices, so a subscription or a discount won't show in those estimates.
+The model report reads only model ids, token counts and costs from your agents' records; it never keeps their message text. OpenCode's recorded cost is used where it has one; the rest are list prices, so a subscription or a discount won't show in those estimates.
 
 ## Status
 

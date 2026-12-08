@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- A fountain pen nib, tip down: a flat, rounded heel, a short neck,
+       shoulders that flare below it, then the tines. Hole and slit cut out. -->
+  <path fill="#151513" fill-rule="evenodd" d="
+    M 356 190
+    C 356 170 420 160 512 160
+    C 604 160 668 170 668 190
+    L 668 240
+    C 700 270 724 300 730 330
+    L 730 352
+    C 700 412 660 472 620 522
+    C 570 612 535 750 512 872
+    C 489 750 454 612 404 522
+    C 364 472 324 412 294 352
+    L 294 330
+    C 300 300 324 270 356 240
+    Z
+    M 512 436
+    a 26 26 0 1 0 0.1 0
+    Z
+    M 507 464
+    L 517 464
+    L 514 852
+    L 510 852
+    Z" />
+  <path fill="#3A3733" d="M 356 190 L 668 190 L 668 226 L 356 226 Z" />
+</svg>

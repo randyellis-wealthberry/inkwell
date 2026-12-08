@@ -30,3 +30,11 @@ test("connection state is marked per slug", () => {
   const out = withState(normalize(catalog(3)), new Set(["app1"]))
   assert.deepEqual(out.map(x => x.connected), [false, true, false])
 })
+
+test("a pinned desk is on the page even outside the popular cut", () => {
+  const out = withState(normalize(catalog(40)), new Set(), MAX, ["app36"])
+  assert.equal(out.length, 26)
+  assert.equal(out[out.length - 1].slug, "app36")
+  // A pinned slug the catalogue doesn't carry changes nothing.
+  assert.equal(withState(normalize(catalog(3)), new Set(), MAX, ["missing"]).length, 3)
+})

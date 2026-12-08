@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Inkwell">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#15201d"/>
+      <stop offset="1" stop-color="#0a1211"/>
+    </linearGradient>
+    <linearGradient id="lip" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="1024" height="1024" rx="232" fill="url(#tile)"/>
+  <rect x="8" y="8" width="1008" height="1008" rx="226" fill="none"
+        stroke="#fff8ec" stroke-opacity=".10" stroke-width="2"/>
+  <rect x="18" y="18" width="988" height="330" rx="210" fill="url(#lip)"/>
+
+  <!-- the inkwell: pebble body, offset neck, flat foot -->
+  <path fill="#F2E6CC" d="M206 690C206 586 286 520 396 512H572C676 512 748 572 770 660C790 744 762 844 688 896H344C258 862 206 784 206 690Z"/>
+  <path fill="#F2E6CC" d="M556 430H700L720 530H540Z"/>
+  <rect x="184" y="890" width="640" height="54" rx="27" fill="#F2E6CC"/>
+
+  <!-- open lid with its burnt-orange finial -->
+  <g transform="rotate(-24 650 380)">
+    <rect x="530" y="352" width="240" height="56" rx="28" fill="#F2E6CC"/>
+    <circle cx="776" cy="366" r="27" fill="#D96B3B"/>
+  </g>
+</svg>

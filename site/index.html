@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inkwell — yesterday, set in ink</title>
+<meta name="description" content="Inkwell sets a morning newspaper from what actually happened on your machine: the Claude Code and Codex sessions you ran, the commits that landed, and the weather. macOS and Windows. Free and open source.">
+<meta name="theme-color" content="#0c0a08">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Inkwell">
+<meta property="og:title" content="Inkwell — yesterday, set in ink">
+<meta property="og:description" content="A morning newspaper set from your own machine: the Claude Code and Codex sessions you ran, the commits that landed, and the weather. Free and open source.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Inkwell — yesterday, set in ink">
+<meta name="twitter:description" content="A morning newspaper set from your own machine. Free and open source, for macOS and Windows.">
+<link rel="icon" href="assets/inkwell-icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=UnifrakturCook:wght@700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ==========================================================================
+   Inkwell — the site. The design language is DockDoor Pro's (docs/design-
+   reference/): warm-black ground, cream ink, one tan accent, 1.05:1 chapter
+   splits, a 150px vertical beat, glass only on the nav, and real product
+   surface as the only colour. The accent ramp is re-authored from tan to
+   terracotta to match the app icon rather than the reference's violet.
+   ========================================================================== */
+
+:root{
+  --font-display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Helvetica Neue",Arial,sans-serif;
+  --font-text:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Helvetica Neue",Arial,sans-serif;
+  --font-mono:ui-monospace,"SF Mono","SFMono-Regular","JetBrains Mono",Menlo,monospace;
+  --font-paper:"Newsreader",Georgia,"Times New Roman",serif;
+  --font-plate:"UnifrakturCook","Newsreader",Georgia,serif;
+
+  --canvas:#0c0a08;
+  --surface:#110e0b;
+  --elevated:#181410;
+  --card:#1c1813;
+  --hairline:#2c2620;
+  --hairline-strong:#fff8ec26;
+  --ink:#f6f1e8;
+  --body:#cbc2b3;
+  --mute:#948b7c;
+  --accent:#d9b483;
+  --accent-deep:#cf9a63;
+
+  /* the brand ramp, in Inkwell's own hues */
+  --grad-brand:linear-gradient(100deg,#f0d9b6 0%,#e8b98f 40%,#dd8f6d 72%,#c9704f 100%);
+  --grad-cta:linear-gradient(180deg,#e8cb9f 0%,#d3a86f 100%);
+  --glow-hero:radial-gradient(120% 90% at 50% -10%,#d9b48324 0%,#d96b3b12 38%,transparent 64%);
+  --glass-bg:#1c181399;
+  --glass-blur:blur(18px) saturate(1.6);
+  --glass-shadow:inset 0 1px .5px #fff8ec24,inset 0 -1px 1px #fff8ec0a,0 1px 2px #0000004d,0 12px 30px -12px #000000b3;
+  --screen-shadow:0 50px 90px -50px #000000f2,0 30px 80px -40px #d9b48338,0 40px 120px -60px #c9704f33;
+
+  --maxw:1180px;
+  --gutter:clamp(16px,4vw,40px);
+  --section:clamp(28px,4vw,48px);
+  --chapter:clamp(80px,11vw,150px);
+
+  --ease:cubic-bezier(.22,1,.36,1);
+  --spring:cubic-bezier(.3,1.35,.5,1);
+
+  /* paper — the product's own palette, used only inside product frames */
+  --paper:#f4f0e6;
+  --paper-deep:#e8e2d3;
+  --paper-ink:#151513;
+  --paper-soft:#3b3a34;
+  --paper-faint:#6e6a5d;
+  --paper-rule:#c3bba8;
+  --paper-stamp:#8c2f27;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;scroll-behavior:smooth;scroll-padding-top:96px;background:var(--canvas)}
+body{margin:0;background:var(--canvas);color:var(--body);font-family:var(--font-text);font-size:17px;line-height:1.55;overflow-x:hidden}
+::selection{background:#d9b48352;color:#fff}
+:focus-visible{outline:3px solid #d9b48399;outline-offset:3px;border-radius:10px}
+a{color:inherit;text-decoration:none}
+img,svg{display:block;max-width:100%}
+p{margin:0;text-wrap:pretty}
+h1,h2,h3,h4{margin:0;font-family:var(--font-display);font-weight:600;color:var(--ink);text-wrap:balance}
+ul,ol{margin:0}
+code,kbd{font-family:var(--font-mono)}
+
+.wrap{width:100%;max-width:calc(var(--maxw) + var(--gutter)*2);padding-inline:var(--gutter);margin-inline:auto}
+.chapter{padding-top:var(--chapter);position:relative}
+.chapter-head{
+  display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);
+  align-items:end;gap:24px 56px;margin-bottom:clamp(36px,5vw,64px);
+}
+.chapter-head h2{
+  font-size:clamp(2.4rem,1.2rem + 3.8vw,4.6rem);
+  line-height:.98;letter-spacing:-.032em;max-width:15ch;
+}
+.chapter-lead{max-width:32em;color:var(--body);font-size:clamp(1.05rem,.98rem + .3vw,1.2rem);line-height:1.55}
+
+/* ---------- nav ---------------------------------------------------------- */
+.nav-wrap{position:fixed;top:0;left:0;right:0;z-index:100;border-bottom:1px solid transparent;
+  transition:background-color .35s var(--ease),border-color .35s var(--ease)}
+.nav-wrap.is-stuck{background:#0c0a08e6;border-bottom-color:var(--hairline);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.nav{display:flex;align-items:center;gap:8px;width:100%;
+  max-width:calc(var(--maxw) + var(--gutter)*2);margin-inline:auto;padding:15px var(--gutter);position:relative}
+.nav-brand{display:flex;align-items:center;gap:10px;margin-right:auto;font-family:var(--font-display);
+  font-size:16px;font-weight:600;letter-spacing:-.01em;color:var(--ink);white-space:nowrap}
+.nav-brand img{width:26px;height:26px;border-radius:7px;box-shadow:0 0 0 1px #fff8ec1a}
+.nav-links{display:flex;align-items:center;gap:2px;padding:0;list-style:none}
+.nav-links a{display:block;padding:7px 11px;border-radius:8px;font-size:14.5px;font-weight:500;
+  color:var(--body);white-space:nowrap;transition:color .2s,background-color .2s}
+.nav-links a:hover,.nav-links a:focus-visible{color:var(--ink);background:#fff8ec0f}
+.nav-cta{display:flex;margin-left:10px}
+.nav-menu{display:none;width:40px;height:36px;margin-left:4px;padding:0;border:0;border-radius:8px;
+  background:transparent;cursor:pointer;position:relative}
+.nav-menu i{position:absolute;left:10px;right:10px;height:1.8px;border-radius:2px;background:var(--ink);
+  transition:transform .3s var(--ease)}
+.nav-menu i:first-child{top:13px}
+.nav-menu i:last-child{top:20px}
+.nav-menu[aria-expanded="true"] i:first-child{transform:translateY(3.5px) rotate(45deg)}
+.nav-menu[aria-expanded="true"] i:last-child{transform:translateY(-3.5px) rotate(-45deg)}
+.nav-drawer{position:absolute;top:100%;left:0;right:0;display:none;flex-direction:column;
+  padding:6px var(--gutter) 18px;background:#0c0a08f7;border-bottom:1px solid var(--hairline)}
+.nav-drawer a{padding:13px 2px;border-top:1px solid #fff8ec0d;font-size:17px;font-weight:500;color:var(--body)}
+.nav-drawer a:hover{color:var(--ink)}
+.nav.is-open .nav-drawer{display:flex}
+
+/* ---------- buttons ------------------------------------------------------ */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:.55em;min-height:44px;padding:0 20px;
+  border:1px solid transparent;border-radius:999px;cursor:pointer;white-space:nowrap;
+  font-family:var(--font-text);font-size:15px;font-weight:600;letter-spacing:-.005em;
+  transition:transform .18s var(--ease),background .2s,box-shadow .2s,color .2s;
+}
+.btn:active{transform:scale(.97)}
+.btn-lg{min-height:52px;padding:0 24px;font-size:16px}
+.btn-pro{background:var(--grad-cta);color:#1b130a;box-shadow:inset 0 1px #ffffff80,0 2px 6px -2px #00000059}
+.btn-pro:hover{background:linear-gradient(180deg,#f0d6ae,#dbb17a)}
+.btn-sm{min-height:40px;padding:0 15px;font-size:14px}
+.btn-quiet{background:#fff8ec12;color:var(--ink)}
+.btn-quiet:hover{background:#fff8ec1f}
+.btn svg{flex:none}
+
+/* ---------- hero --------------------------------------------------------- */
+.hero{position:relative;padding-top:clamp(108px,14vh,168px)}
+.hero-glow{position:absolute;inset:0 0 auto;height:760px;pointer-events:none;background:var(--glow-hero)}
+.hero-grid{position:relative;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);
+  align-items:end;gap:28px 60px}
+.hero-title{font-size:clamp(3rem,1.5rem + 5.4vw,6rem);line-height:.93;letter-spacing:-.038em;max-width:11ch}
+.hero-lead{margin-top:26px;max-width:31em;font-size:clamp(1.05rem,.98rem + .35vw,1.25rem);line-height:1.5;color:var(--body)}
+.hero-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:30px}
+.hero-fine{margin-top:15px;font-size:14px;color:var(--mute)}
+.hero-fine a{color:var(--body);text-decoration:underline;text-decoration-color:#f6f1e833;text-underline-offset:3px}
+.colophon{margin:0 0 0 28px;padding:0;position:relative;display:grid;gap:18px}
+.colophon::before{content:"";position:absolute;left:-28px;top:2px;bottom:2px;width:1px;background:var(--hairline)}
+.colophon div{display:grid;gap:3px}
+.colophon dt{font-size:12.5px;color:var(--mute)}
+.colophon dd{margin:0;font-size:15.5px;line-height:1.45;color:var(--body)}
+.colophon dd b{color:var(--ink);font-weight:600}
+
+/* ---------- the reel ----------------------------------------------------- */
+.reel{position:relative;margin-top:clamp(44px,5vw,76px)}
+.reel-aura{position:absolute;inset:-6% 0 6%;pointer-events:none;
+  background:radial-gradient(closest-side at 30% 50%,rgba(217,180,131,.18),rgba(217,180,131,.05) 60%,transparent),
+             radial-gradient(closest-side at 72% 50%,rgba(217,107,59,.16),rgba(217,107,59,.04) 60%,transparent)}
+.reel-screen{
+  position:relative;max-width:1440px;margin:0 auto;
+  margin-inline:max(clamp(4px,1.2vw,16px),calc((100% - 1440px)/2));
+  background:var(--paper);border-radius:3px;overflow:hidden;
+  box-shadow:0 40px 80px -50px #000000f2, 0 12px 30px -24px #0000008c;
+  clip-path:inset(0 0 calc((1 - var(--print,1)) * 100%) 0);
+}
+.reel-screen::after{display:none}
+.reel-meta{display:flex;align-items:baseline;justify-content:space-between;gap:20px;
+  padding:12px clamp(14px,2.4vw,32px) 10px;border-bottom:1px solid var(--paper-rule);
+  font-family:var(--font-mono);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--paper-faint)}
+.reel-meta b{color:var(--paper-ink);font-weight:600}
+.reel-meta span:last-child{text-align:right}
+.panes{position:relative;z-index:1;background:var(--surface);display:grid}
+.pane{grid-area:1/1;min-width:0;visibility:hidden;opacity:0;transition:opacity .4s var(--ease)}
+.pane.is-on{visibility:visible;opacity:1}
+.pane > *{height:100%}
+@keyframes paneIn{from{opacity:0}to{opacity:1}}
+.reel-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 32px;padding-top:clamp(22px,2.5vw,32px)}
+.reel-tab{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:0;border:0;background:none;font:inherit;text-align:left;color:var(--mute);cursor:pointer}
+.reel-tab .tbar{position:relative;display:block;width:100%;height:2px;margin-bottom:14px;overflow:hidden;border-radius:2px;background:var(--hairline-strong)}
+.reel-tab .tbar i{position:absolute;inset:0;transform-origin:left;transform:scaleX(var(--p,0));background:linear-gradient(90deg,var(--accent),#dd8f6d)}
+.reel-tab b{font-family:var(--font-display);font-size:1.12rem;font-weight:600;letter-spacing:-.01em;transition:color .2s}
+.reel-note{font-size:14.5px}
+.reel-tab[aria-selected="true"] b,.reel-tab:hover b{color:var(--ink)}
+.reel-tab[aria-selected="true"] .reel-note{color:var(--body)}
+
+/* ---------- the paper (product surface) ---------------------------------- */
+.paper{
+  background:var(--paper);color:var(--paper-ink);font-family:var(--font-paper);
+  padding:clamp(18px,2.2vw,30px) clamp(18px,3vw,44px) clamp(22px,2.6vw,34px);
+  font-size:15px;line-height:1.4;position:relative;isolation:isolate;
+}
+.paper::after{
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:.55;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.28'/%3E%3C/svg%3E");
+  mix-blend-mode:multiply;
+}
+.paper > *{position:relative;z-index:1}
+.paper h1,.paper h2,.paper h3,.paper h4{color:var(--paper-ink);font-family:var(--font-paper)}
+.p-masthead{text-align:center;position:relative;padding-bottom:2px}
+.p-rule{height:0;border-top:1px solid var(--paper-ink);border-bottom:3px solid var(--paper-ink);margin:0}
+.p-rule.thin{border-top:1px solid var(--paper-rule);border-bottom:0;margin-top:2px}
+.p-plate{font-family:var(--font-plate);font-weight:700;font-size:clamp(30px,3.6vw,46px);line-height:1;letter-spacing:.01em;margin:10px 0 8px;color:var(--paper-ink)}
+.p-dateline{display:flex;justify-content:space-between;gap:12px;font-family:var(--font-mono);font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--paper-faint);padding:6px 2px;border-bottom:1px solid var(--paper-rule)}
+.p-stamp{display:none}
+.p-lead-head{text-align:center;padding:14px 0 10px;border-bottom:1px solid var(--paper-rule)}
+.p-kicker{font-family:var(--font-mono);font-size:8.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-stamp);margin-bottom:6px}
+.p-headline{font-size:clamp(21px,2.35vw,31px);margin:0;line-height:1.06;letter-spacing:-.015em;font-weight:600;margin:0 auto;max-width:24ch}
+.p-deck{font-style:italic;font-size:clamp(11.5px,1.05vw,13.5px);line-height:1.4;color:var(--paper-soft);margin:7px auto 0;max-width:54ch}
+.p-byline{font-family:var(--font-mono);font-size:8.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--paper-faint);margin-top:8px}
+.p-cols{display:grid;grid-template-columns:1.15fr .85fr;gap:0;margin-top:12px}
+.p-col{padding-right:14px}
+.p-col + .p-col{border-left:1px solid var(--paper-rule);padding-left:14px;padding-right:0}
+.p-body{font-size:clamp(10px,.8vw,11.8px);line-height:1.5;color:var(--paper-soft);column-count:2;column-gap:clamp(12px,1.2vw,18px);column-rule:1px solid #ded7c6}
+.p-body p + p{margin-top:.6em}
+.p-body p:first-child::first-letter{font-size:2.1em;line-height:.85;float:left;padding:.06em .12em 0 0;font-weight:600;color:var(--paper-ink)}
+.p-meter{display:grid;grid-template-columns:repeat(2,1fr);gap:0;border-top:1px solid var(--paper-ink);margin-top:2px}
+.p-meter div{padding:7px 0 6px;border-bottom:1px solid var(--paper-rule)}
+.p-meter div:nth-child(odd){padding-right:10px}
+.p-meter span{display:block;font-family:var(--font-mono);font-size:8px;letter-spacing:.1em;text-transform:uppercase;color:var(--paper-faint)}
+.p-meter b{font-family:var(--font-display);font-size:18px;font-weight:600;letter-spacing:-.02em;color:var(--paper-ink)}
+.p-meter em{font-style:normal;font-family:var(--font-mono);font-size:8.5px;color:var(--paper-stamp);margin-left:4px}
+.p-weather{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--paper-rule);font-family:var(--font-mono);font-size:8.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--paper-faint)}
+.p-weather b{font-family:var(--font-display);font-size:15px;letter-spacing:-.01em;color:var(--paper-ink)}
+.p-spark{display:flex;align-items:flex-end;gap:3px;height:34px;margin-top:6px}
+.p-spark i{flex:1;background:var(--paper-soft);opacity:.32;border-radius:1px 1px 0 0}
+.p-spark i.peak{background:var(--paper-stamp);opacity:.85}
+.p-pro{
+  display:flex;align-items:center;gap:8px;margin-top:10px;padding:7px 9px;
+  border:1.5px dashed var(--paper-stamp);color:var(--paper-stamp);
+  font-family:var(--font-mono);font-size:8px;letter-spacing:.09em;text-transform:uppercase;
+}
+.p-pro b{font-family:var(--font-paper);font-size:10px;letter-spacing:0;text-transform:none;font-style:italic;color:var(--paper-soft);font-weight:400}
+.p-caption{font-family:var(--font-mono);font-size:8px;letter-spacing:.06em;text-transform:uppercase;color:var(--paper-faint);margin-top:10px;padding-top:6px;border-top:1px solid var(--paper-ink)}
+
+/* theme rail (pane 3 / chapter 03) */
+.theme-stage{position:relative;display:grid;align-content:center;padding:clamp(26px,3.4vw,46px) clamp(20px,3vw,40px);background:
+  radial-gradient(60% 70% at 50% 42%,rgba(217,180,131,.05),transparent 72%),
+  radial-gradient(90% 120% at 50% -20%,rgba(217,180,131,.16),transparent 60%),#141110}
+.theme-stage::before{content:"";position:absolute;inset:0;background:radial-gradient(60% 80% at 50% 120%,rgba(201,112,79,.14),transparent 60%);pointer-events:none}
+.theme-rail{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(6px,1vw,12px);align-items:end}
+.theme-card{
+  position:relative;border-radius:6px;overflow:hidden;padding:clamp(9px,1vw,13px);
+  min-height:clamp(128px,15vw,214px);display:flex;flex-direction:column;
+  font-family:var(--font-paper);color:var(--paper-ink);
+  box-shadow:0 18px 30px -18px #000000cc,0 0 0 1px #fff8ec14;
+}
+.theme-card .tc-plate{font-family:var(--font-plate);font-size:clamp(9px,.95vw,14px);line-height:1.05;margin-bottom:7px}
+.theme-card .tc-line{height:1px;background:currentColor;opacity:.45;margin-bottom:4px}
+.theme-card .tc-rule{height:5px;background:currentColor;opacity:.82;margin-bottom:5px}
+.theme-card .tc-meta{font-family:var(--font-mono);font-size:clamp(9px,.7vw,10px);letter-spacing:.07em;text-transform:uppercase;opacity:.7;line-height:1.55;margin-top:auto}
+.theme-card::after{content:"";flex:1;margin:10px 0 14px;opacity:.16;
+  background-image:repeating-linear-gradient(180deg,currentColor 0 1px,transparent 1px 9px);
+  -webkit-mask-image:linear-gradient(180deg,#000 20%,transparent 85%);
+  mask-image:linear-gradient(180deg,#000 20%,transparent 85%)}.theme-card.is-lifted{transform:translateY(-14px) rotate(-1.2deg);z-index:2;box-shadow:0 30px 44px -20px #000000e6,0 0 0 1px #fff8ec26}
+.theme-card .tc-pin{
+  position:absolute;inset:auto 0 0 0;padding:3px 6px;background:var(--paper-ink);color:var(--paper);
+  z-index:2;
+  font-family:var(--font-mono);font-size:6.5px;letter-spacing:.1em;text-transform:uppercase;text-align:center;
+}
+.looks{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:clamp(22px,2.6vw,34px);padding-top:clamp(16px,2vw,24px);border-top:1px solid #fff8ec12}
+.looks-label{font-family:var(--font-mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.looks ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.looks li{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 5px;border-radius:999px;background:#fff8ec0a;box-shadow:inset 0 0 0 1px #fff8ec0f;font-size:12.5px;color:var(--body)}
+.looks li i{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px #00000033}
+.theme-note{position:relative;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline;justify-content:center;margin-top:clamp(18px,2.4vw,30px);font-family:var(--font-mono);font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--mute)}
+.theme-note b{color:var(--accent);font-weight:500}
+
+/* install pane */
+.term-stage{display:grid;grid-template-columns:1.1fr .9fr;gap:0;background:
+  radial-gradient(70% 80% at 30% 50%,rgba(217,180,131,.05),transparent 70%),#0e0b09}
+.term-pane{padding:clamp(20px,2.6vw,34px);font-family:var(--font-mono);font-size:clamp(11px,1vw,13px);line-height:2;color:#cfc7b8;border-right:1px solid #fff8ec0f;display:flex;flex-direction:column;justify-content:center}
+.term-pane .c{color:#7ad08f}
+.term-pane .p{color:var(--accent)}
+.term-pane .d{color:#8a8378}
+.term-side{padding:clamp(20px,2.6vw,34px);display:flex;flex-direction:column;justify-content:center;gap:12px}
+.term-side h3{font-size:1.15rem;letter-spacing:-.01em}
+.term-side p{font-size:14.5px;color:var(--mute)}
+.term-side code{padding:2px 6px;border-radius:6px;background:#fff8ec0f;color:var(--ink);font-size:12.5px}
+.steps{list-style:none;padding:0;margin-top:6px;display:grid;gap:10px}
+.steps li{display:grid;grid-template-columns:24px 1fr;gap:10px;align-items:baseline;font-size:14px;color:var(--mute);line-height:1.5}
+.steps b{font-family:var(--font-mono);font-size:11px;font-weight:500;color:var(--accent)}
+.steps span{min-width:0}
+
+/* ---------- facts -------------------------------------------------------- */
+.notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  margin-top:clamp(44px,5.5vw,72px);border-top:1px solid var(--hairline)}
+.notes > div{padding:22px 32px 0 0}
+.notes > div + div{padding-left:32px;border-left:1px solid var(--hairline)}
+.notes b{display:block;font-family:var(--font-paper);font-size:1.18rem;font-weight:600;
+  line-height:1.25;letter-spacing:-.01em;color:var(--ink);margin-bottom:8px}
+.notes p{font-size:15px;line-height:1.5;color:var(--mute)}
+.where{
+  display:inline-flex;align-items:center;gap:7px;margin-top:16px;padding:5px 12px 5px 9px;
+  border-radius:999px;background:#fff8ec0f;font-size:13px;font-weight:500;color:var(--mute) !important;
+}
+.where svg{flex:none;opacity:.8}
+.text-link{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-color:#f6f1e847;text-decoration-thickness:1.5px;text-underline-offset:3px;transition:text-decoration-color .2s}
+.text-link:hover{text-decoration-color:currentColor}
+
+/* screens used inside chapters */
+.screen{
+  position:relative;isolation:isolate;overflow:hidden;background:var(--surface);
+  border-radius:14px;box-shadow:0 40px 80px -50px #000000e6, 0 12px 28px -24px #00000080;
+}
+.screen::after{display:none}
+.sheet{position:relative;overflow:hidden;background:var(--paper);border-radius:3px;
+  box-shadow:0 40px 80px -50px #000000f2,0 12px 30px -24px #0000008c}
+.sheet figcaption{padding:14px clamp(16px,2vw,24px) 16px;border-top:1px solid var(--paper-rule);
+  font-family:var(--font-paper);font-style:italic;font-size:13.5px;color:var(--paper-faint);background:var(--paper)}
+.sheet figcaption b{color:var(--paper-ink);font-weight:500}
+.screen figcaption{position:relative;z-index:2;padding:13px clamp(16px,2vw,24px) 15px;border-top:1px solid #fff8ec14;font-size:14.5px;color:var(--mute);background:var(--surface)}
+.screen figcaption b{color:var(--ink);font-weight:600}
+
+/* the desk spread (chapter 02) */
+.desk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:#fff8ec0f}
+.desk-card{background:var(--surface);padding:clamp(16px,2vw,24px);display:flex;flex-direction:column;gap:10px;min-height:190px}
+.desk-card.span2{grid-column:span 2}
+.desk-kick{font-family:var(--font-mono);font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+.desk-card h3{font-family:var(--font-paper);font-size:1.22rem;font-weight:600;letter-spacing:-.01em;line-height:1.15;color:var(--ink)}
+.desk-card p{font-size:14px;color:var(--mute);line-height:1.5}
+.desk-rows{display:flex;flex-direction:column;gap:0;margin-top:auto}
+.desk-row{display:flex;align-items:baseline;gap:8px;padding:7px 0;border-top:1px solid #fff8ec0f;font-size:13px;color:var(--body)}
+.desk-row .lead{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.desk-row .dots{flex:1;border-bottom:1px dotted #fff8ec2e;transform:translateY(-3px);min-width:14px}
+.desk-row b{font-family:var(--font-mono);font-size:12px;font-weight:500;color:var(--accent);font-variant-numeric:tabular-nums}
+.desk-bars{display:flex;align-items:flex-end;gap:5px;height:56px;margin-top:auto}
+.desk-bars i{flex:1;background:linear-gradient(180deg,#d9b483,#8a6a45);border-radius:2px 2px 0 0;opacity:.9}
+.desk-bars i.mut{background:#fff8ec1a}
+
+/* pro example */
+.pro-split{display:grid;grid-template-columns:1fr 1fr;background:var(--surface)}
+.pro-half{padding:clamp(16px,2vw,24px);border-right:1px solid #fff8ec0f;position:relative;overflow:hidden}
+.pro-half:last-child{border-right:0}
+.pro-half .desk-kick{display:flex;justify-content:space-between;align-items:center}
+.pro-example{
+  position:absolute;right:8px;top:8px;padding:3px 7px;border-radius:4px;
+  font-family:var(--font-mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;
+  color:#f0a3a5;background:#f2555a1a;box-shadow:inset 0 0 0 1px #f2555a33;
+}
+.pro-mail{display:flex;flex-direction:column;gap:0;margin-top:14px;filter:blur(1.7px);opacity:.9;user-select:none}
+.pro-line{display:grid;grid-template-columns:64px 1fr auto;gap:10px;align-items:baseline;padding:9px 0;border-top:1px solid #fff8ec0f;font-size:13px;color:var(--body)}
+.pro-line span:first-child{font-family:var(--font-mono);font-size:11px;color:var(--mute)}
+.pro-line b{font-weight:600;color:var(--ink)}
+.pro-line em{font-style:normal;font-family:var(--font-mono);font-size:11px;color:var(--accent)}
+.pro-veil{position:absolute;inset:0;background:linear-gradient(180deg,transparent 62%,#110e0ba6 88%,#110e0b 100%);pointer-events:none}
+
+/* contents (chapter 05) */
+.contents{padding:clamp(18px,2.4vw,30px) clamp(18px,2.6vw,34px);background:var(--elevated);display:flex;flex-direction:column;justify-content:center}
+.contents-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px;padding-bottom:12px;border-bottom:1px solid #fff8ec14}
+.contents-head h2{font-family:var(--font-paper);font-size:1.3rem;letter-spacing:-.01em;margin:0}
+.contents-head span{font-family:var(--font-mono);font-size:11.5px;color:var(--mute)}
+.contents-cols{display:grid;grid-template-columns:1fr 1fr;gap:0 44px;margin-top:6px}
+.contents-col{display:flex;flex-direction:column}
+.crow{display:flex;align-items:baseline;gap:10px;padding:10px 0;border-bottom:1px solid #fff8ec0d;font-size:14px}
+.crow b{font-family:var(--font-paper);font-weight:500;color:var(--ink)}
+.crow .dots{flex:1;border-bottom:1px dotted #fff8ec2e;transform:translateY(-3px)}
+.crow span{font-family:var(--font-mono);font-size:11px;color:var(--mute)}
+.crow .n{font-family:var(--font-mono);font-size:11px;color:var(--accent);min-width:18px}
+
+/* ---------- privacy ledger ---------------------------------------------- */
+.privacy-grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:40px 72px;align-items:center}
+.privacy h2{max-width:11ch;font-size:clamp(2.4rem,1.2rem + 3.8vw,4.6rem);line-height:.98;letter-spacing:-.032em}
+.buy h2{font-size:clamp(2.4rem,1.2rem + 3.8vw,4.6rem);line-height:.98;letter-spacing:-.032em;max-width:13ch}
+.privacy-big{margin-top:22px;font-size:clamp(1.12rem,1rem + .45vw,1.4rem);font-weight:500;line-height:1.4;letter-spacing:-.012em;color:var(--ink)}
+.privacy-small{margin-top:18px;color:var(--mute);font-size:16px}
+.privacy-links{display:flex;flex-wrap:wrap;gap:10px 24px;margin-top:22px}
+.ledger{overflow:hidden;border-radius:16px;background:#1e1a16;box-shadow:0 0 0 1px #fff8ec1a,inset 0 1px #fff8ec0f,0 50px 100px -50px #000000f2,0 30px 100px -60px #c9704f40}
+.ledger-bar{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #fff8ec12;background:#fff8ec08;font-size:13px}
+.ledger-title{font-weight:600;color:var(--ink)}
+.ledger-count{margin-left:auto;color:var(--mute);font-family:var(--font-mono);font-size:12px}
+.ledger-rows{list-style:none;padding:6px 0}
+.ledger-rows li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 18px}
+.ledger-rows li + li{border-top:1px solid #fff8ec0f}
+.ledger-icon{position:relative;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#fff8ec0f;color:var(--accent)}
+.ledger-icon::after{content:"";position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:50%;background:#5fd38a;box-shadow:0 0 0 2px #1e1a16}
+.ledger-what{display:flex;flex-direction:column;min-width:0}
+.ledger-what b{font-weight:600;color:var(--ink);font-size:14.5px}
+.ledger-what span{font-family:var(--font-mono);font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ledger-when{font-size:13.5px;color:var(--body);text-align:right}
+.ledger-never{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:14px 18px 16px;border-top:1px solid #fff8ec12;background:#fff8ec05}
+.ledger-never-label{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.ledger-never ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.ledger-never li{padding:3px 10px;border-radius:999px;background:#f2555a1a;color:#f0a3a5;font-size:13px;text-decoration:line-through;text-decoration-color:#f2555ab3}
+
+/* ---------- pricing ------------------------------------------------------ */
+.buy-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px 80px;align-items:center}
+.icon-stage{position:relative;display:grid;place-items:center;min-height:clamp(300px,34vw,440px)}
+.icon-halo{position:absolute;inset:-4% 0 4%;background:
+  radial-gradient(closest-side at 42% 46%,rgba(240,217,182,.3),rgba(240,217,182,.08) 55%,transparent),
+  radial-gradient(closest-side at 62% 58%,rgba(201,112,79,.26),rgba(201,112,79,.07) 55%,transparent)}
+.icon-float{position:relative;width:clamp(180px,22vw,300px);height:auto;filter:drop-shadow(0 40px 50px rgba(0,0,0,.6));animation:icon-float 7s ease-in-out infinite}
+.icon-floor{position:absolute;bottom:9%;width:clamp(150px,18vw,240px);height:24px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.7),rgba(0,0,0,.25) 60%,transparent);animation:icon-floor 7s ease-in-out infinite}
+@keyframes icon-float{0%,to{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-14px) rotate(1deg)}}
+@keyframes icon-floor{0%,to{transform:scaleX(1);opacity:1}50%{transform:scaleX(.86);opacity:.7}}
+.price-chip{position:absolute;z-index:3;right:6%;top:9%;padding:8px 14px;border-radius:999px;font-size:14px;color:var(--body);background:#1c181399;backdrop-filter:blur(14px) saturate(1.5);box-shadow:inset 0 1px #fff8ec33,0 0 0 1px #fff8ec1a,0 12px 30px -12px #000c}
+.price-chip b{font-family:var(--font-display);font-size:20px;font-weight:600;color:var(--ink);margin-right:2px}
+.perks{list-style:none;padding:0;display:grid;gap:12px;margin-top:24px}
+.perks li{display:flex;gap:12px;align-items:flex-start;font-size:16px}
+.perks b{color:var(--ink);font-weight:600}
+.perk-check{flex:none;display:grid;place-items:center;width:22px;height:22px;margin-top:1px;border-radius:50%;background:#d9b48329;color:var(--accent)}
+.buy-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:30px}
+.buy-amt{padding-left:.7em;margin-left:.15em;border-left:1px solid rgba(27,19,10,.25)}
+.buy-alt{font-size:14px;color:var(--mute);text-decoration:underline;text-decoration-color:#f6f1e833;text-underline-offset:3px}
+.buy-req{margin-top:14px;font-size:14px;color:var(--mute)}
+.buy-owned{margin-top:26px;padding-top:20px;border-top:1px solid var(--hairline);font-size:15px}
+.buy-owned p + p{margin-top:10px}
+.buy-owned a{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-color:#f6f1e840;text-underline-offset:3px}
+.copy-cmd{display:inline-flex;align-items:center;gap:8px;margin-left:4px;padding:3px 10px;border:0;border-radius:8px;background:#fff8ec12;color:var(--ink);cursor:pointer;vertical-align:1px;transition:background .2s}
+.copy-cmd:hover{background:#fff8ec1f}
+.copy-cmd code{font-size:12.5px;white-space:nowrap}
+.copy-cmd svg{opacity:.55;flex:none}
+.copy-cmd.is-copied svg{opacity:1;color:#7ad08f}
+
+/* ---------- faq ---------------------------------------------------------- */
+.faq-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.faq-panel{padding:8px 6px 6px;border-radius:16px;background:linear-gradient(180deg,#fff8ec0b,#fff8ec04);box-shadow:0 0 0 1px var(--hairline),inset 0 1px #fff8ec0f}
+.faq-panel-title{display:flex;align-items:center;gap:10px;padding:12px 14px 10px;font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--body)}
+.faq-panel-icon{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:#d9b48324;color:var(--accent)}
+.faq-panel details{border-radius:14px;transition:background .2s}
+.faq-panel details + details{margin-top:2px}
+.faq-panel details[open]{background:#fff8ec0a}
+.faq-panel summary{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px;border-radius:14px;font-size:1.02rem;font-weight:600;letter-spacing:-.01em;color:var(--ink);list-style:none;cursor:pointer}
+.faq-panel summary:hover{background:#fff8ec0a}
+.faq-panel summary::-webkit-details-marker{display:none}
+.faq-chev{flex:none;color:var(--mute);transition:transform .3s var(--ease)}
+details[open] .faq-chev{transform:rotate(180deg);color:var(--accent)}
+.faq-a{padding:0 14px 16px;color:var(--body);font-size:16px}
+.faq-a a{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-color:#f6f1e840;text-underline-offset:3px}
+.faq-a code{padding:.1em .4em;border-radius:6px;background:#fff8ec12;color:var(--ink);font-size:.88em}
+
+/* ---------- closing / install strip -------------------------------------- */
+.install-split{padding-top:var(--chapter);padding-bottom:var(--chapter)}
+.install-card{
+  display:grid;grid-template-columns:1.05fr 1fr;gap:0;overflow:hidden;border-radius:16px;
+  background:radial-gradient(70% 90% at 100% 0%,rgba(201,112,79,.12),transparent 60%),linear-gradient(180deg,#fff8ec0d,#fff8ec04);
+  box-shadow:0 0 0 1px var(--hairline),inset 0 1px #fff8ec12;
+}
+.install-copy{padding:clamp(24px,4vw,46px)}
+.install-copy h2{font-size:clamp(1.9rem,1.2rem + 2.4vw,2.9rem);line-height:1.04;letter-spacing:-.032em;max-width:16ch}
+.install-copy p{margin-top:14px;color:var(--body);font-size:16.5px;max-width:34em}
+.install-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+.install-term{
+  background:#0e0b09;border-left:1px solid #fff8ec0f;padding:clamp(20px,3vw,34px);
+  font-family:var(--font-mono);font-size:12.5px;line-height:2.1;color:#cfc7b8;display:flex;flex-direction:column;justify-content:center;
+}
+.install-term .c{color:#7ad08f}
+.install-term .d{color:#8a8378}
+.install-term .p{color:var(--accent)}
+.install-note{display:flex;gap:10px;align-items:center;margin-top:16px;font-size:13.5px;color:var(--mute);font-family:var(--font-text)}
+
+/* ---------- footer ------------------------------------------------------- */
+.footer{padding:48px 0 32px;border-top:1px solid var(--hairline);font-size:14.5px;color:var(--mute)}
+.footer-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,2fr);gap:32px 56px}
+.footer-name{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-family:var(--font-display);font-size:17px;font-weight:600;color:var(--ink)}
+.footer-name img{width:26px;height:26px;border-radius:7px}
+.footer-brand p{max-width:30ch}
+.footer-cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+.footer-h{margin-bottom:6px;font-weight:600;color:var(--ink);font-size:14.5px}
+.footer-cols a{display:block;padding:4px 0;transition:color .15s}
+.footer-cols a:hover{color:var(--ink)}
+.footer-base{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;margin-top:40px;padding-top:20px;border-top:1px solid var(--hairline);font-size:13px}
+
+/* ---------- reveal ------------------------------------------------------- */
+.reveal,.stagger > *{opacity:0;transform:translateY(10px);transition:opacity .6s var(--ease),transform .6s var(--ease)}
+.reveal.in,.stagger.in > *{opacity:1;transform:none}
+.stagger.in > *{transition-delay:calc(var(--i,0) * 60ms)}
+
+/* ---------- responsive --------------------------------------------------- */
+@media (max-width:1100px){
+  .nav-links a{padding:7px 10px}
+  .nav-ghost{display:none}
+}
+@media (max-width:960px){
+  .p-body{column-count:1}
+}
+@media (max-width:900px){
+  .nav-links{display:none}
+  .nav-menu{display:block}
+  .chapter-head{grid-template-columns:minmax(0,1fr);align-items:start}
+  .hero-grid{grid-template-columns:minmax(0,1fr);gap:32px}
+  .colophon{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 24px;margin:0;padding:18px 0 0;
+    border-top:1px solid var(--hairline)}
+  .colophon::before{display:none}
+  .notes{grid-template-columns:minmax(0,1fr)}
+  .notes > div{padding:18px 0}
+  .notes > div + div{padding-left:0;border-left:0;border-top:1px solid var(--hairline)}
+  .privacy-grid,.buy-grid,.install-card{grid-template-columns:minmax(0,1fr)}
+  .icon-stage{order:2;min-height:280px}
+  .faq-cols{grid-template-columns:minmax(0,1fr)}
+  .desk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .desk-card.span2{grid-column:span 2}
+  .theme-rail{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .theme-rail .theme-card:nth-child(n+4){margin-top:8px}
+  .term-stage{grid-template-columns:minmax(0,1fr)}
+  .term-pane{border-right:0;border-bottom:1px solid #fff8ec0f}
+  .contents-cols{grid-template-columns:1fr}
+  .pro-split{grid-template-columns:1fr}
+  .pro-half{border-right:0;border-bottom:1px solid #fff8ec0f}
+}
+@media (max-width:780px){
+  .launch{display:flex;flex-wrap:wrap;justify-content:center;gap:9px 12px;width:100%;max-width:420px;padding:12px 14px;border-radius:20px;text-align:center}
+  .launch-clock{padding-inline:0;border:0}
+}
+@media (max-width:700px){
+  body{font-size:16px}
+  .copy-cmd{display:flex;width:100%;margin:10px 0 0;align-items:center;justify-content:space-between;gap:10px}
+  .copy-cmd code{white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.4;text-align:left}
+  .colophon{grid-template-columns:minmax(0,1fr);gap:12px}
+  .colophon div{grid-template-columns:74px minmax(0,1fr);align-items:baseline;gap:12px}
+  .reel-meta{font-size:11px;letter-spacing:.04em;gap:10px}
+  .reel-meta span:last-child{text-align:right}
+  .facts{grid-template-columns:minmax(0,1fr)}
+  .hero{padding-top:104px}
+  .hero-title{font-size:clamp(2.35rem,.9rem + 7.4vw,3.3rem);letter-spacing:-.035em}
+  .hero-actions .btn{flex:1 1 100%}
+  .reel-screen{margin-inline:var(--gutter)}
+  .reel-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 24px}
+  .reel-url{display:none}
+  .p-dateline{font-size:8px;letter-spacing:.06em}
+  .p-dateline span:nth-child(3){display:none}
+  .p-cols{grid-template-columns:1fr}
+  .p-col + .p-col{border-left:0;border-top:1px solid var(--paper-rule);padding-left:0;padding-top:12px;margin-top:12px}
+  .theme-rail{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .desk-grid{grid-template-columns:minmax(0,1fr)}
+  .desk-card.span2{grid-column:span 1}
+  .footer-grid{grid-template-columns:minmax(0,1fr)}
+  .footer-cols{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ledger-rows li{grid-template-columns:34px minmax(0,1fr);align-items:start;row-gap:6px}
+  .ledger-when{grid-column:2;text-align:left;color:var(--mute)}
+  .price-chip{right:4%;top:8%}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .icon-float,.icon-floor{animation:none}
+  .reveal,.stagger > *{opacity:1;transform:none;transition:none}
+  .pane{transition:none}
+}
+@media (prefers-reduced-transparency:reduce){
+  .nav{background-color:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none}
+  .nav-drawer{background:#151110;-webkit-backdrop-filter:none;backdrop-filter:none}
+  .price-chip{background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+</style>
+<noscript><style>.reveal,.stagger>*{opacity:1;transform:none}</style></noscript>
+</head>
+<body>
+
+<!-- ============================== nav ================================== -->
+<header class="nav-wrap" id="navWrap">
+  <nav class="nav" aria-label="Inkwell">
+    <a class="nav-brand" href="#top">
+      <img src="assets/inkwell-icon.svg" alt="" width="26" height="26">
+      Inkwell
+    </a>
+    <ul class="nav-links">
+      <li><a href="#front">The page</a></li>
+      <li><a href="#desks">Sections</a></li>
+      <li><a href="#themes">Themes</a></li>
+      <li><a href="#pro">Pro</a></li>
+      <li><a href="#pricing">Pricing</a></li>
+      <li><a href="#faq">Questions</a></li>
+    </ul>
+    <span class="nav-cta">
+      <a class="btn btn-sm btn-pro" href="#install">Install Inkwell</a>
+    </span>
+    <button class="nav-menu" id="navMenu" aria-expanded="false" aria-controls="navDrawer" aria-label="Menu"><i></i><i></i></button>
+    <div class="nav-drawer" id="navDrawer">
+      <a href="#front">The page</a>
+      <a href="#desks">Sections</a>
+      <a href="#themes">Themes</a>
+      <a href="#pro">Pro</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#faq">Questions</a>
+      <a href="#install">Install Inkwell</a>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+
+<!-- ============================== hero ================================= -->
+<section class="hero" id="hero">
+  <div class="hero-glow" aria-hidden="true"></div>
+  <div class="wrap hero-grid">
+    <div>
+      <h1 class="hero-title">Yesterday, set in ink.</h1>
+      <p class="hero-lead">Inkwell reads the Claude Code and Codex sessions you ran, the commits that landed and the weather, and sets one page you open with your coffee.</p>
+      <div class="hero-actions">
+        <a class="btn btn-lg btn-pro" href="#install">Install Inkwell</a>
+        <a class="btn btn-lg btn-quiet" href="#front">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+          Read a sample edition
+        </a>
+      </div>
+      <p class="hero-fine">Free and open source. <a href="#install">One command to install.</a></p>
+    </div>
+    <dl class="colophon">
+      <div><dt>Set</dt><dd><b>5:00 am</b>, every morning</dd></div>
+      <div><dt>From</dt><dd>Claude Code, Codex, git and the weather</dd></div>
+      <div><dt>Runs</dt><dd>macOS 14 · Windows 10 · MIT</dd></div>
+    </dl>
+  </div>
+
+  <!-- the reel: four real surfaces of the product -->
+  <div class="reel">
+    <div class="reel-aura" aria-hidden="true"></div>
+    <div class="reel-screen">
+      <div class="reel-meta">
+        <span><b>Sample edition</b> · set 5:00 am</span>
+        <span id="paneStamp">The front page</span>
+      </div>
+      <div class="panes">
+
+        <!-- pane 1: the front page -->
+        <div class="pane is-on" id="pane-0" role="tabpanel" aria-label="The front page">
+          <article class="paper" aria-label="Sample edition of the Inkwell newspaper">
+            <div class="p-masthead">
+              <div class="p-rule"></div>
+              <div class="p-plate">The Morning Inkwell</div>
+              <div class="p-rule thin"></div>
+              <div class="p-dateline">
+                <span>Vol. 1 · No. 212</span>
+                <span>Thursday, 4 December</span>
+                <span>Set 5:00 am · 1°C</span>
+              </div>
+            </div>
+            <div class="p-lead-head">
+              <div class="p-kicker">The front page</div>
+              <p class="p-headline">Three repos, two agents, and one very long Tuesday</p>
+              <p class="p-deck">Forty-one prompts, nineteen commits and a billing refactor that finally landed at 11:40 pm.</p>
+              <div class="p-byline">Filed overnight · 1,240 words · 6 min</div>
+            </div>
+            <div class="p-cols">
+              <div class="p-col">
+                <div class="p-body">
+                  <p>The day opened in <em>carrel</em>, where the schema for saved searches had been waiting since Monday. Two sessions and eleven edits later it was a migration, a test and a note in the changelog.</p>
+                  <p>Most of the afternoon went to <em>inkwell-daily</em>: the web copy lost its portrait, the prices check stopped shouting, and the Pro banner learned to come back quietly when a key lapses.</p>
+                  <p>Nothing shipped in <em>easel</em>, which is its own kind of news. The branch is still there, four files deep, waiting for a morning with fewer interruptions.</p>
+                  <p>At 11:40 the billing refactor landed, two days after it was promised, and the page went to press at five.</p>
+                </div>
+              </div>
+              <div class="p-col">
+                <div class="p-meter">
+                  <div><span>Prompts</span><b>41</b><em>+12</em></div>
+                  <div><span>Commits</span><b>19</b><em>+6</em></div>
+                  <div><span>Files</span><b>63</b><em>+21</em></div>
+                  <div><span>Tokens</span><b>1.2M</b><em>≈$4</em></div>
+                </div>
+                <div class="p-weather">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg>
+                  <b>1°</b> clear · 8:12 sunrise
+                </div>
+                <div class="p-spark" aria-hidden="true">
+                  <i style="height:38%"></i><i style="height:52%"></i><i style="height:44%"></i><i style="height:68%"></i><i class="peak" style="height:92%"></i><i style="height:74%"></i><i style="height:58%"></i>
+                </div>
+                <div class="p-pro">
+                  The Pro integrations
+                  <b>Mail, Slack, Notion, Calendar and Basecamp, in a dotted outline.</b>
+                </div>
+                <div class="p-caption">Yesterday · Thursday 4 December · Edition 212</div>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <!-- pane 2: back issues -->
+        <div class="pane" id="pane-1" role="tabpanel" aria-label="Back issues">
+          <div class="contents" style="background:#141110;padding:clamp(20px,3vw,38px)">
+            <div class="contents-head">
+              <h2 style="font-family:var(--font-paper);font-size:1.5rem;margin:0">Back issues</h2>
+              <span>212 editions · since 12 May</span>
+            </div>
+            <div class="contents-cols">
+              <div class="contents-col">
+                <div class="crow"><span class="n">212</span><b>The day the tests went green</b><span class="dots"></span><span>4 Dec</span></div>
+                <div class="crow"><span class="n">211</span><b>A quiet Wednesday, four files</b><span class="dots"></span><span>3 Dec</span></div>
+                <div class="crow"><span class="n">210</span><b>Two agents, one migration</b><span class="dots"></span><span>2 Dec</span></div>
+                <div class="crow"><span class="n">209</span><b>The Sunday magazine</b><span class="dots"></span><span>1 Dec</span></div>
+                <div class="crow"><span class="n">208</span><b>Rain, refactors and a release</b><span class="dots"></span><span>30 Nov</span></div>
+              </div>
+              <div class="contents-col">
+                <div class="crow"><span class="n">207</span><b>Nothing shipped, and that’s fine</b><span class="dots"></span><span>29 Nov</span></div>
+                <div class="crow"><span class="n">206</span><b>Billing closes</b><span class="dots"></span><span>28 Nov</span></div>
+                <div class="crow"><span class="n">205</span><b>Late edition: prices fixed</b><span class="dots"></span><span>27 Nov</span></div>
+                <div class="crow"><span class="n">204</span><b>A hundred mornings</b><span class="dots"></span><span>26 Nov</span></div>
+                <div class="crow"><span class="n">203</span><b>Corrections and a streak</b><span class="dots"></span><span>25 Nov</span></div>
+              </div>
+            </div>
+            <p style="margin-top:18px;font-size:13px;color:var(--mute);font-family:var(--font-mono)">A year of mornings, kept as files you own.</p>
+          </div>
+        </div>
+
+        <!-- pane 3: themes -->
+        <div class="pane" id="pane-2" role="tabpanel" aria-label="Themes">
+          <div class="theme-stage">
+            <div class="theme-rail">
+              <div class="theme-card" style="background:#fbf4ea;color:#2a1e16">
+                <div class="tc-plate">First Light</div><div class="tc-line"></div><div class="tc-rule"></div>
+                <div class="tc-meta">Warm dawn<br>3 mornings</div>
+              </div>
+              <div class="theme-card is-lifted" style="background:#f4f0e6;color:#151513">
+                <div class="tc-plate">The Morning Inkwell</div><div class="tc-line"></div><div class="tc-rule" style="background:#8c2f27"></div>
+                <div class="tc-meta">Sunday Paper<br>7 mornings · current</div>
+                <div class="tc-pin">In use</div>
+              </div>
+              <div class="theme-card" style="background:#151a23;color:#eef1f7">
+                <div class="tc-plate">Nocturne</div><div class="tc-line"></div><div class="tc-rule" style="background:#86a9d6"></div>
+                <div class="tc-meta">Cool ink, night shift<br>14 mornings</div>
+              </div>
+              <div class="theme-card" style="background:#efe1c9;color:#2a1c11">
+                <div class="tc-plate">Sepia</div><div class="tc-line"></div><div class="tc-rule" style="background:#8a4b2a"></div>
+                <div class="tc-meta">Aged paper, copper<br>30 mornings</div>
+              </div>
+              <div class="theme-card" style="background:#fbf7ec;color:#2b2416">
+                <div class="tc-plate">Gilt</div><div class="tc-line"></div><div class="tc-rule" style="background:#a8842f"></div>
+                <div class="tc-meta">Gold leaf on ivory<br>60 mornings</div>
+              </div>
+              <div class="theme-card" style="background:#0f1620;color:#f2ead6">
+                <div class="tc-plate">Century</div><div class="tc-line"></div><div class="tc-rule" style="background:#c9a45c"></div>
+                <div class="tc-meta">A hundred mornings<br>100</div>
+              </div>
+            </div>
+            <div class="looks">
+              <span class="looks-label">Looks</span>
+              <ul>
+                <li><i style="background:linear-gradient(135deg,#d9cbb0,#8d7f66)"></i>Table</li>
+                <li><i style="background:linear-gradient(135deg,#cfdff2,#8fb6dc)"></i>Sky</li>
+                <li><i style="background:linear-gradient(135deg,#4b4570,#1a1730)"></i>Space</li>
+                <li><i style="background:linear-gradient(135deg,#f0b07a,#7d4a54)"></i>Nomad</li>
+                <li><i style="background:linear-gradient(135deg,#c9a58a,#5d6b52)"></i>Overlook</li>
+                <li><i style="background:linear-gradient(135deg,#8fd0c0,#2f7f74)"></i>Tropical</li>
+                <li><i style="background:linear-gradient(135deg,#f4f0e6,#d8d2c2)"></i>Flat</li>
+              </ul>
+            </div>
+            
+          </div>
+        </div>
+
+        <!-- pane 4: install -->
+        <div class="pane" id="pane-3" role="tabpanel" aria-label="Install">
+          <div class="term-stage">
+            <div class="term-pane">
+              <div><span class="d">$</span> curl -fsSL https://raw.githubusercontent.com/</div>
+              <div>&nbsp;&nbsp;randyellis-wealthberry/inkwell-daily/main/</div>
+              <div>&nbsp;&nbsp;scripts/install.sh | sh</div>
+              <div style="margin-top:10px"><span class="c">✓</span> node 22.9 found</div>
+              <div><span class="c">✓</span> inkwell-daily installed</div>
+              <div><span class="c">✓</span> morning run set for 5:00 am</div>
+              <div style="margin-top:10px"><span class="d">$</span> inkwell-daily open</div>
+              <div class="p">→ today’s edition, over your own desktop</div>
+            </div>
+            <div class="term-side">
+              <h3>One command, one morning run.</h3>
+              <p>The installer checks for Node 20, installs the command, schedules the 5am edition and opens the first page.</p>
+              <p><code>--hour 7</code> for a later paper. <code>--no-open</code> to keep the browser closed.</p>
+              <ol class="steps">
+                <li><b>01</b><span>Checks for Node 20, and installs it with Homebrew if it’s missing.</span></li>
+                <li><b>02</b><span>Puts <code>inkwell-daily</code> on your PATH and sets the morning run.</span></li>
+                <li><b>03</b><span>Sets the first edition and opens it over your desktop.</span></li>
+              </ol>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="wrap">
+      <div class="reel-tabs" role="tablist" aria-label="What’s inside">
+        <button class="reel-tab" role="tab" aria-selected="true" aria-controls="pane-0" data-pane="0" data-stamp="Sample edition">
+          <span class="tbar"><i></i></span><b>The front page</b><span class="reel-note">Yesterday, ranked by outcome</span>
+        </button>
+        <button class="reel-tab" role="tab" aria-selected="false" aria-controls="pane-1" data-pane="1" data-stamp="Sample index">
+          <span class="tbar"><i></i></span><b>Back issues</b><span class="reel-note">A year of mornings, kept</span>
+        </button>
+        <button class="reel-tab" role="tab" aria-selected="false" aria-controls="pane-2" data-pane="2" data-stamp="Earned, not bought">
+          <span class="tbar"><i></i></span><b>Themes</b><span class="reel-note">Seven palettes, unlocked</span>
+        </button>
+        <button class="reel-tab" role="tab" aria-selected="false" aria-controls="pane-3" data-pane="3" data-stamp="Two minutes">
+          <span class="tbar"><i></i></span><b>Install</b><span class="reel-note">One command, one schedule</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ chapter 01 ============================= -->
+<section class="chapter" id="front">
+  <div class="wrap">
+    <header class="chapter-head">
+      <div>
+        <h2>Your day, ranked by what came of it.</h2>
+      </div>
+      <p class="chapter-lead">Every prompt you typed, every commit that landed, every file you touched — set once, in the order that mattered. Sessions that produced something lead. Afternoons that went nowhere still get a line.</p>
+    </header>
+
+    <figure class="sheet" style="margin:0">
+      <div class="reel-meta">
+        <span><b>Sample edition</b> · set 5:00 am</span>
+        <span>inkwell-daily://today</span>
+      </div>
+      <article class="paper" aria-label="Sample front page">
+        <div class="p-masthead">
+          <div class="p-rule"></div>
+          <div class="p-plate">The Morning Inkwell</div>
+          <div class="p-rule thin"></div>
+          <div class="p-dateline">
+            <span>Vol. 1 · No. 212</span><span>Thursday, 4 December</span><span>Set 5:00 am · 1°C</span>
+          </div>
+        </div>
+        <div class="p-lead-head">
+          <div class="p-kicker">The front page</div>
+          <p class="p-headline">Three repos, two agents, and one very long Tuesday</h2>
+          <p class="p-deck">Forty-one prompts, nineteen commits and a billing refactor that finally landed at 11:40 pm.</p>
+        </div>
+        <div class="p-cols">
+          <div class="p-col">
+            <div class="p-body">
+              <p style="font-size:11.5px">The day opened in <em>carrel</em>, where the schema for saved searches had been waiting since Monday. Two sessions and eleven edits later it was a migration, a test and a note in the changelog.</p>
+              <p style="font-size:11.5px">Most of the afternoon went to <em>inkwell-daily</em>: the web copy lost its portrait, the prices check stopped shouting, and the Pro banner learned to come back quietly when a key lapses.</p>
+            </div>
+          </div>
+          <div class="p-col">
+            <div class="p-meter">
+              <div><span>Prompts</span><b>41</b><em>+12</em></div>
+              <div><span>Commits</span><b>19</b><em>+6</em></div>
+              <div><span>Files</span><b>63</b><em>+21</em></div>
+              <div><span>Tokens</span><b>1.2M</b><em>≈$4</em></div>
+            </div>
+            <div class="p-caption">Yesterday · Thursday 4 December · Edition 212</div>
+          </div>
+        </div>
+      </article>
+      <figcaption>Set from your own logs, overnight. <b>Nothing is uploaded to make it.</b></figcaption>
+    </figure>
+
+    <div class="notes">
+      <div><b>Ranked by outcome</b><p>Commits, files edited and artifacts published decide the order — not how many tokens you burned.</p></div>
+      <div><b>Your words, quoted</b><p>The prompts you actually typed are set as quotes, so the page reads like a report on your day rather than a log.</p></div>
+      <div><b>One page, not a dashboard</b><p>A single HTML file you open in a browser. No account, no server, no graph to learn.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ chapter 02 ============================= -->
+<section class="chapter" id="desks">
+  <div class="wrap">
+    <header class="chapter-head">
+      <div>
+        <h2>Every section that has something to say.</h2>
+      </div>
+      <p class="chapter-lead">The meter and the repo report, the model report and its prices, the weather, your week in agents, the usage line. A fold prints only when it has news; a quiet connection still shows up in the wires.</p>
+    </header>
+
+    <figure class="screen" style="margin:0">
+      <div class="desk-grid">
+        <article class="desk-card span2">
+          <span class="desk-kick">The meter</span>
+          <h3>Prompts per agent, and what each repo did with them</h3>
+          <p>Claude Code and Codex, side by side, with the commits they produced in the same row.</p>
+          <div class="desk-rows">
+            <div class="desk-row"><span class="lead">Claude Code</span><span class="dots"></span><b>28</b></div>
+            <div class="desk-row"><span class="lead">Codex</span><span class="dots"></span><b>13</b></div>
+            <div class="desk-row"><span class="lead">OpenCode</span><span class="dots"></span><b>6</b></div>
+          </div>
+        </article>
+        <article class="desk-card">
+          <span class="desk-kick">Weather</span>
+          <h3>Yesterday, in degrees</h3>
+          <p>Open-Meteo, with an hourly line, rain, wind, sunrise and a two-day outlook.</p>
+          <div class="desk-rows">
+            <div class="desk-row"><span class="lead">High / low</span><span class="dots"></span><b>6° / 1°</b></div>
+            <div class="desk-row"><span class="lead">Rain</span><span class="dots"></span><b>4.2 mm</b></div>
+          </div>
+        </article>
+        <article class="desk-card span2">
+          <span class="desk-kick">Your week in agents</span>
+          <h3>Seven days of prompts, at a glance</h3>
+          <div class="desk-bars" aria-hidden="true">
+            <i style="height:44%"></i><i style="height:62%"></i><i style="height:51%"></i><i style="height:78%"></i>
+            <i class="mut" style="height:18%"></i><i style="height:88%"></i><i style="height:69%"></i>
+          </div>
+        </article>
+        <article class="desk-card">
+          <span class="desk-kick">The models</span>
+          <h3>Models, ranked by tokens</h3>
+          <div class="desk-rows">
+            <div class="desk-row"><span class="lead">sonnet-4.5</span><span class="dots"></span><b>$3.80</b></div>
+            <div class="desk-row"><span class="lead">gpt-5.1-codex</span><span class="dots"></span><b>$1.10</b></div>
+          </div>
+        </article>
+      </div>
+      <figcaption>Four folds from a sample edition. <b>Costs are OpenCode’s own, or estimated at list price.</b></figcaption>
+    </figure>
+
+    <div class="notes">
+      <div><b>Six sections, one page</b><p>Front page, meter, repo report, model report, weather and the usage line — set as folds of the same sheet.</p></div>
+      <div><b>Quiet when empty</b><p>A week with no sessions prints a shorter paper, not a page of zeros and empty charts.</p></div>
+      <div><b>Honest about money</b><p>Token counts read from your own logs, priced where a price is published, and marked when it’s an estimate.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ chapter 03 ============================= -->
+<section class="chapter" id="themes">
+  <div class="wrap">
+    <header class="chapter-head">
+      <div>
+        <h2>A theme for every morning you come back.</h2>
+      </div>
+      <p class="chapter-lead">Seven palettes and seven type pairings, unlocked by the mornings you’ve opened the paper: First Light at 3, Sunday Paper at 7, Nocturne at 14, Sepia at 30, Gilt at 60, Century at 100. They stay unlocked.</p>
+    </header>
+
+    <figure class="screen" style="margin:0">
+      <div class="theme-stage">
+        <div class="theme-rail">
+          <div class="theme-card" style="background:#fbf4ea;color:#2a1e16">
+            <div class="tc-plate">First Light</div><div class="tc-line"></div><div class="tc-rule"></div>
+            <div class="tc-meta">Warm dawn<br>3 mornings</div>
+          </div>
+          <div class="theme-card is-lifted" style="background:#f4f0e6;color:#151513">
+            <div class="tc-plate">The Morning Inkwell</div><div class="tc-line"></div><div class="tc-rule" style="background:#8c2f27"></div>
+            <div class="tc-meta">Sunday Paper<br>7 mornings · current</div>
+            <div class="tc-pin">In use</div>
+          </div>
+          <div class="theme-card" style="background:#151a23;color:#eef1f7">
+            <div class="tc-plate">Nocturne</div><div class="tc-line"></div><div class="tc-rule" style="background:#86a9d6"></div>
+            <div class="tc-meta">Cool ink, night shift<br>14 mornings</div>
+          </div>
+          <div class="theme-card" style="background:#efe1c9;color:#2a1c11">
+            <div class="tc-plate">Sepia</div><div class="tc-line"></div><div class="tc-rule" style="background:#8a4b2a"></div>
+            <div class="tc-meta">Aged paper, copper<br>30 mornings</div>
+          </div>
+          <div class="theme-card" style="background:#fbf7ec;color:#2b2416">
+            <div class="tc-plate">Gilt</div><div class="tc-line"></div><div class="tc-rule" style="background:#a8842f"></div>
+            <div class="tc-meta">Gold leaf on ivory<br>60 mornings</div>
+          </div>
+          <div class="theme-card" style="background:#0f1620;color:#f2ead6">
+            <div class="tc-plate">Century</div><div class="tc-line"></div><div class="tc-rule" style="background:#c9a45c"></div>
+            <div class="tc-meta">A hundred mornings<br>100</div>
+          </div>
+        </div>
+        
+      </div>
+      <figcaption>Seven looks put the sheet somewhere: <b>a table, the sky, space, a dusk city, a ridge, a coastline, or flat.</b></figcaption>
+    </figure>
+
+    <div class="notes">
+      <div><b>Earned, not bought</b><p>A palette is a habit, not a SKU. Opening the paper is the only currency, and nothing ever locks again once earned.</p></div>
+      <div><b>Type is separate</b><p>Seven pairings — blackletter, Playfair, Bodoni, Abril, Cormorant — work with any palette. Fonts are free Google faces.</p></div>
+      <div><b>Auto follows your Mac</b><p>Leave it on Auto and the sheet is light or dark with the system. Restyle puts today’s look on the newest edition at once.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ chapter 04 ============================= -->
+<section class="chapter" id="pro">
+  <div class="wrap">
+    <header class="chapter-head">
+      <div>
+        <h2>Your apps, only you can read.</h2>
+      </div>
+      <p class="chapter-lead">Mail, Slack, Notion, Google Calendar and Basecamp, read through your own accounts with read-only tools. The session that fetches them can list, fetch and search — nothing else. Without a key, a dotted preview prints in their place.</p>
+    </header>
+
+    <figure class="screen" style="margin:0">
+      <div class="pro-split">
+        <div class="pro-half">
+          <div class="desk-kick">The Mail Bag <span style="font-family:var(--font-mono);font-size:10px;letter-spacing:.1em;color:var(--mute)">7 waiting</span></div>
+          <span class="pro-example">Example</span>
+          <div class="pro-mail" aria-hidden="true">
+            <div class="pro-line"><span>8:42</span><b>Ada — contract redlines</b><em>today</em></div>
+            <div class="pro-line"><span>9:05</span><b>Billing — invoice #4412</b><em>today</em></div>
+            <div class="pro-line"><span>9:31</span><b>Studio — Friday proofs</b><em>yesterday</em></div>
+            <div class="pro-line"><span>11:02</span><b>Coldreach — “quick call?”</b><em>3 days</em></div>
+            <div class="pro-line"><span>14:18</span><b>Ada — thanks, signed</b><em>2 pm</em></div>
+          </div>
+          <div class="pro-veil" aria-hidden="true"></div>
+        </div>
+        <div class="pro-half">
+          <div class="desk-kick">The City <span style="font-family:var(--font-mono);font-size:10px;letter-spacing:.1em;color:var(--mute)">4 channels</span></div>
+          <span class="pro-example">Example</span>
+          <div class="pro-mail" aria-hidden="true">
+            <div class="pro-line"><span>10:12</span><b>#studio</b><em>2 mentions</em></div>
+            <div class="pro-line"><span>10:40</span><b>#builds</b><em>green</em></div>
+            <div class="pro-line"><span>11:15</span><b>#support</b><em>1 thread</em></div>
+            <div class="pro-line"><span>12:02</span><b>#general</b><em>—</em></div>
+          </div>
+          <div class="desk-rows" style="margin-top:14px">
+            <div class="desk-row"><span class="lead">Calendar · next</span><span class="dots"></span><b>2:30 pm</b></div>
+            <div class="desk-row"><span class="lead">Notion · edited</span><span class="dots"></span><b>3 pages</b></div>
+          </div>
+          <div class="pro-veil" aria-hidden="true"></div>
+        </div>
+      </div>
+      <figcaption>Made-up mail and messages, marked as an example. <b>Never your own.</b></figcaption>
+    </figure>
+
+    <div class="notes">
+      <div><b>Read-only, by design</b><p>Each integration runs in a session allowed to fetch, list and search. Sending, posting and deleting are not in its vocabulary.</p></div>
+      <div><b>Your key stays yours</b><p>The license lives in a <code style="font-size:.9em">0600</code> file on your machine. The Composio project key never travels with the paper.</p></div>
+      <div><b>It comes back politely</b><p>If a key lapses, the preview returns and says why — renew, upgrade, or check the key — instead of a blank page.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ chapter 05 ============================= -->
+<section class="chapter" id="more">
+  <div class="wrap">
+    <header class="chapter-head">
+      <div>
+        <h2>The details, all the way down.</h2>
+      </div>
+      <p class="chapter-lead">Back issues and the Sunday magazine. Corrections, a late-edition seal, reading time and your streak.</p>
+    </header>
+
+    <figure class="screen" style="margin:0">
+      <div class="contents">
+        <div class="contents-head">
+          <h2 style="font-family:var(--font-paper);margin:0">Contents</h2>
+          <span>One edition · 12 folds</span>
+        </div>
+        <div class="contents-cols">
+          <div class="contents-col">
+            <div class="crow"><span class="n">01</span><b>The front page</b><span class="dots"></span><span>ranked</span></div>
+            <div class="crow"><span class="n">02</span><b>The meter &amp; repo report</b><span class="dots"></span><span>6 sections</span></div>
+            <div class="crow"><span class="n">03</span><b>Weather, yesterday</b><span class="dots"></span><span>Open-Meteo</span></div>
+            <div class="crow"><span class="n">04</span><b>Your week in agents</b><span class="dots"></span><span>7 days</span></div>
+            <div class="crow"><span class="n">05</span><b>The usage line</b><span class="dots"></span><span>14 days</span></div>
+            <div class="crow"><span class="n">06</span><b>Your inkwell habit</b><span class="dots"></span><span>streak</span></div>
+            <div class="crow"><span class="n">07</span><b>The Pro integrations</b><span class="dots"></span><span>preview</span></div>
+          </div>
+          <div class="contents-col">
+            <div class="crow"><span class="n">08</span><b>The models</b><span class="dots"></span><span>priced</span></div>
+            <div class="crow"><span class="n">09</span><b>The Code Report &amp; Shelf</b><span class="dots"></span><span>optional</span></div>
+            <div class="crow"><span class="n">10</span><b>The wires</b><span class="dots"></span><span>sources</span></div>
+            <div class="crow"><span class="n">11</span><b>Corrections</b><span class="dots"></span><span>stamp</span></div>
+            <div class="crow"><span class="n">12</span><b>The late-edition seal</b><span class="dots"></span><span>night</span></div>
+          </div>
+        </div>
+        <p class="where" style="margin-top:18px">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>
+          Settings › Paper · or <code style="font-family:var(--font-mono);font-size:.92em">inkwell-daily style</code>
+        </p>
+      </div>
+      <figcaption>A fold prints only when its reader has something to say. <b>A quiet week is a shorter paper.</b></figcaption>
+    </figure>
+
+    <div class="notes">
+      <div><b>Back issues kept</b><p>Every edition is a file in a folder you can read, sync or delete. A year of mornings weighs a few megabytes.</p></div>
+      <div><b>Reading time, honestly</b><p>Counted from the words on the page, with a streak that only the mornings you actually opened it can move.</p></div>
+      <div><b>Corrections, in print</b><p>When the forecast or a photo was wrong, the next paper says which number or picture it got wrong, and what it should have printed.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ privacy ================================ -->
+<section class="chapter privacy" id="privacy">
+  <div class="wrap privacy-grid">
+    <div>
+      <h2>Your morning is nobody’s business.</h2>
+      <p class="privacy-big">Inkwell has no ads, no cross-site tracking and no crash reporters. It reads your logs on your machine and writes one file beside them.</p>
+      <p class="privacy-small">Here is every connection the free paper makes, and when. Anonymous performance data is opt-in and off by default. The published web copy is opt-in, and your portrait never leaves the machine.</p>
+      <div class="privacy-links">
+        <a class="text-link" href="#faq">Read the privacy notes</a>
+        <a class="text-link" href="#faq">Source on GitHub</a>
+      </div>
+    </div>
+
+    <div class="ledger" style="--i:1">
+      <div class="ledger-bar">
+        <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="ledger-title">Network activity</span>
+        <span class="ledger-count">5 destinations</span>
+      </div>
+      <ul class="ledger-rows">
+        <li>
+          <span class="ledger-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M9 2v1.5M2 8h1.5M5 4l1 1M15 17a4 4 0 0 0-4-4 4.5 4.5 0 0 0-4.4 3.6A3 3 0 0 0 7.5 22H16a3 3 0 0 0 0-6h-.5"/></svg></span>
+          <span class="ledger-what"><b>Weather</b><span>api.open-meteo.com</span></span>
+          <span class="ledger-when">Once, when the paper is set</span>
+        </li>
+        <li>
+          <span class="ledger-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M14.6 9.4c-.6-.7-1.5-1-2.6-1-1.5 0-2.4.7-2.4 1.8 0 2.6 5.2 1.2 5.2 3.9 0 1.1-1 1.9-2.6 1.9-1.2 0-2.1-.4-2.7-1.1"/></svg></span>
+          <span class="ledger-what"><b>Prices</b><span>published list prices</span></span>
+          <span class="ledger-when">Only when a model is unpriced</span>
+        </li>
+        <li>
+          <span class="ledger-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14 0 18"/></svg></span>
+          <span class="ledger-what"><b>Fonts</b><span>fonts.googleapis.com</span></span>
+          <span class="ledger-when">Once per pairing, then cached</span>
+        </li>
+        <li>
+          <span class="ledger-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+          <span class="ledger-what"><b>Inkwell Pro</b><span>your integrations service</span></span>
+          <span class="ledger-when">Only with a key, and only for its integrations</span>
+        </li>
+        <li>
+          <span class="ledger-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-6M22 19V3"/></svg></span>
+          <span class="ledger-what"><b>Anonymous performance data</b><span>telemetry.inkwell.app</span></span>
+          <span class="ledger-when">Only if you opt in, at most once a day</span>
+        </li>
+      </ul>
+      <div class="ledger-never">
+        <span class="ledger-never-label">Never sent</span>
+        <ul>
+          <li>Your content</li><li>Your identity</li><li>Crash reporting</li><li>Ads</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ pricing ================================ -->
+<section class="chapter buy" id="pricing">
+  <div class="wrap buy-grid">
+    <div class="icon-stage">
+      <div class="icon-halo" aria-hidden="true"></div>
+      <span class="price-chip"><b>Free</b> to begin</span>
+      <img class="icon-float" src="assets/inkwell-icon.svg" alt="The Inkwell app icon" width="300" height="300">
+      <div class="icon-floor" aria-hidden="true"></div>
+    </div>
+
+    <div style="--i:1">
+      <h2>Free forever. Pro for the integrations.</h2>
+      <ul class="perks">
+        <li><span class="perk-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5 9 17.5 20 6.5"/></svg></span><span><b>The whole paper, free.</b> Agents, git, weather, themes, back issues, install — no account, no key.</span></li>
+        <li><span class="perk-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5 9 17.5 20 6.5"/></svg></span><span><b>Pro adds the integrations library.</b> 25+ apps, with Gmail, Slack, Notion, Calendar and Basecamp as the five paper sections, read-only, through your own accounts.</span></li>
+        <li><span class="perk-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5 9 17.5 20 6.5"/></svg></span><span><b>Priced in the app.</b> The free paper never expires. Pro is bought or renewed there, with the price shown against your own accounts first.</span></li>
+        <li><span class="perk-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5 9 17.5 20 6.5"/></svg></span><span><b>Open source underneath.</b> MIT, plugins welcome, and a printed network list you can read before you run it.</span></li>
+      </ul>
+
+      <div class="buy-actions">
+        <a class="btn btn-lg btn-pro" href="#install">Install the free paper</a>
+        <a class="buy-alt" href="#pro">What Pro adds →</a>
+      </div>
+      <p class="buy-req">macOS 14 or later, and Windows 10. Node 20 only if you install with npm.</p>
+
+      <div class="buy-owned">
+        <p>Already on a morning run? <a href="#install">Open today’s edition</a>, or <a href="#faq">find your settings</a>.</p>
+        <p>Or install with Homebrew
+          <button class="copy-cmd" data-copy="brew install randyellis-wealthberry/tap/inkwell-daily" aria-label="Copy the Homebrew install command">
+            <code>brew install randyellis-wealthberry/tap/inkwell-daily</code>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h9"/></svg>
+          </button>
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ install ================================ -->
+<section class="install-split" id="install">
+  <div class="wrap">
+    <div class="install-card">
+      <div class="install-copy">
+        <h2>Set the first edition before you finish your coffee.</h2>
+        <p>One command checks for Node 20, installs the command, schedules the 5am run and opens the first page over your desktop.</p>
+        <div class="install-actions">
+          <a class="btn btn-lg btn-pro" href="https://github.com/randyellis-wealthberry/inkwell-daily#install">Read the install guide</a>
+          <a class="btn btn-lg btn-quiet" href="https://github.com/randyellis-wealthberry/inkwell-daily/releases">Download, no Node needed</a>
+        </div>
+        <p class="install-note">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg>
+          MIT licensed. No account. Uninstall leaves your editions alone.
+        </p>
+      </div>
+      <div class="install-term">
+        <div><span class="d">$</span> curl -fsSL https://raw.githubusercontent.com/</div>
+        <div>&nbsp;&nbsp;randyellis-wealthberry/inkwell-daily/main/</div>
+        <div>&nbsp;&nbsp;scripts/install.sh | sh</div>
+        <div style="margin-top:8px"><span class="c">✓</span> node 22.9 found</div>
+        <div><span class="c">✓</span> inkwell-daily installed</div>
+        <div><span class="c">✓</span> morning run set for 5:00 am</div>
+        <div><span class="c">✓</span> first edition opened</div>
+        <div style="margin-top:8px"><span class="d">$</span> <span class="p">inkwell-daily theme sunday</span></div>
+        <div class="d">&nbsp;&nbsp;the next edition picks it up</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ faq ==================================== -->
+<section class="chapter faq" id="faq" style="padding-bottom:var(--chapter)">
+  <div class="wrap">
+    <header class="chapter-head">
+      <div>
+        <h2>Fair questions.</h2>
+      </div>
+      <p class="chapter-lead">Something not covered? <a href="https://github.com/randyellis-wealthberry/inkwell-daily/issues" style="color:var(--ink);text-decoration:underline;text-decoration-color:#f6f1e840;text-underline-offset:3px">Open an issue on GitHub</a>, and it gets an answer.</p>
+    </header>
+
+    <div class="faq-cols">
+      <div class="faq-panel">
+        <div class="faq-panel-title">
+          <span class="faq-panel-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
+          The paper
+        </div>
+        <details open>
+          <summary>What does Inkwell actually read? <svg class="faq-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+          <div class="faq-a">Your Claude Code and Codex session logs, the git history of the repos you worked in, and the weather for your location. With Pro, the integrations library through your own connected accounts.</div>
+        </details>
+        <details>
+          <summary>Does it need an account or a server? <svg class="faq-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+          <div class="faq-a">No. The free paper is set entirely on your machine and written as an HTML file. There is nothing to sign into, and no dashboard to visit.</div>
+        </details>
+        <details>
+          <summary>What if I had a quiet week? <svg class="faq-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+          <div class="faq-a">You get a shorter paper. A fold prints only when it has something to say, so an empty week reads as a thin edition rather than a page of zeros.</div>
+        </details>
+        <details>
+          <summary>Does it work on Windows? <svg class="faq-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+          <div class="faq-a">The command does, with Node 20 or later, and there is a PowerShell installer that sets the morning run in Task Scheduler. The menu bar app is macOS only.</div>
+        </details>
+        <details>
+          <summary>Where do my editions go? <svg class="faq-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+          <div class="faq-a">Into a data folder beside your settings — plain HTML and images, one folder per day. Run <code>inkwell-daily latest</code> to see the newest path.</div>
+        </details>
+      </div>
+
+      <div class="faq-panel" style="--i:1">
+        <div class="faq-panel-title">
+          <span class="faq-panel-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="9" r="5"/><path d="M13 13l7 7"/></svg></span>
+          Themes &amp; Pro
+        </div>
+        <details>
+          <summary>How do themes unlock? <svg class="faq-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+          <div class="faq-a">By the mornings you have opened the paper: First Light at 3, Sunday Paper at 7, Nocturne at 14, Sepia at 30, Gilt at 60, Century at 100. Once earned, a theme stays unlocked.</div>
+        </details>
+        <details>
+          <summary>Can I use my own fonts? <svg class="faq-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+          <div class="faq-a">There are seven pairings, all free Google faces, set with <code>inkwell-daily font</code>. Any pairing works with any palette, and the page loads only the families you chose.</div>
+        </details>
+        <details>
+          <summary>Is Pro a subscription? <svg class="faq-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+          <div class="faq-a">The free paper is free forever. Pro is bought in the app and covers the integrations library; the price is shown there, against your own accounts, before you pay anything.</div>
+        </details>
+        <details>
+          <summary>What happens if my key lapses? <svg class="faq-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+          <div class="faq-a">The dotted preview comes back in place of the integrations and tells you why in plain words: renew, upgrade, or check the key. The rest of the paper keeps printing.</div>
+        </details>
+        <details>
+          <summary>Can I write my own integration? <svg class="faq-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+          <div class="faq-a">Yes. Plugins use the same interface Pro’s integrations are built on: list a package or path in <code>config.json</code> and export <code>collect()</code>. MIT licensed.</div>
+        </details>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ============================== footer =============================== -->
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <p class="footer-name"><img src="assets/inkwell-icon.svg" alt="" width="26" height="26">Inkwell</p>
+        <p>A morning newspaper about yesterday on your machine.<br>Made by Randy Ellis.</p>
+      </div>
+      <div class="footer-cols">
+        <div>
+          <p class="footer-h">The paper</p>
+          <a href="#front">The front page</a>
+          <a href="#desks">The desks</a>
+          <a href="#themes">Themes and fonts</a>
+          <a href="#more">Back issues</a>
+          <a href="#privacy">Privacy</a>
+        </div>
+        <div>
+          <p class="footer-h">Install</p>
+          <a href="#install">macOS</a>
+          <a href="#install">Windows</a>
+          <a href="#install">Homebrew</a>
+          <a href="#install">npm</a>
+          <a href="#install">Download</a>
+        </div>
+        <div>
+          <p class="footer-h">Reference</p>
+          <a href="#faq">Questions</a>
+          <a href="#faq">Settings</a>
+          <a href="#faq">Command line</a>
+          <a href="#faq">Writing an integration</a>
+          <a href="https://github.com/randyellis-wealthberry/inkwell-daily/blob/main/LICENSE">License</a>
+        </div>
+        <div>
+          <p class="footer-h">Elsewhere</p>
+          <a href="https://github.com/randyellis-wealthberry/inkwell-daily">GitHub</a>
+          <a href="https://github.com/wealthberrylabs/omarchy-daily-plugin">Omarchy plugin</a>
+          <a href="#pro">Inkwell Pro</a>
+          <a href="#pricing">Pricing</a>
+        </div>
+      </div>
+    </div>
+    <div class="footer-base">
+      <span>© 2026 Randy Ellis. Inkwell is not affiliated with Apple.</span>
+      <span>Set in the morning · Read with coffee</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* the nav takes the page under it once you leave the masthead */
+  var navWrap = document.getElementById("navWrap");
+  var stick = function () {
+    if (!navWrap) return;
+    navWrap.classList.toggle("is-stuck", window.scrollY > 12);
+  };
+  stick();
+  window.addEventListener("scroll", stick, { passive: true });
+
+  /* mobile drawer */
+  var menu = document.getElementById("navMenu");
+  var nav = menu && menu.closest(".nav");
+  if (menu) {
+    menu.addEventListener("click", function () {
+      var open = menu.getAttribute("aria-expanded") === "true";
+      menu.setAttribute("aria-expanded", String(!open));
+      nav.classList.toggle("is-open", !open);
+    });
+    nav.querySelectorAll(".nav-drawer a").forEach(function (a) {
+      a.addEventListener("click", function () {
+        menu.setAttribute("aria-expanded", "false");
+        nav.classList.remove("is-open");
+      });
+    });
+  }
+
+  /* the one authored moment: the edition is printed down the sheet.
+     One pass on load, then the page stops moving. */
+  var sheet = document.querySelector(".reel-screen");
+  if (sheet) {
+    if (reduce) {
+      sheet.style.setProperty("--print", "1");
+    } else {
+      var start = null, DUR = 1150;
+      var paint = function (now) {
+        if (start === null) start = now + 150;
+        var p = Math.max(0, Math.min(1, (now - start) / DUR));
+        sheet.style.setProperty("--print", String(1 - Math.pow(1 - p, 3)));
+        if (p < 1) requestAnimationFrame(paint);
+      };
+      requestAnimationFrame(paint);
+    }
+  }
+
+  /* the reel: autoplaying tabs with a progress bar */
+  var tabs = Array.prototype.slice.call(document.querySelectorAll(".reel-tab"));
+  var panes = Array.prototype.slice.call(document.querySelectorAll(".pane"));
+  var stamp = document.getElementById("paneStamp");
+  var reel = document.querySelector(".reel");
+  var idx = 0, raf = null, started = 0, DUR2 = 7000, paused = false;
+
+  function show(i) {
+    idx = (i + panes.length) % panes.length;
+    panes.forEach(function (p, n) { p.classList.toggle("is-on", n === idx); });
+    tabs.forEach(function (t, n) {
+      t.setAttribute("aria-selected", String(n === idx));
+      var bar = t.querySelector(".tbar i");
+      if (bar && n !== idx) bar.style.setProperty("--p", "0");
+    });
+    if (stamp && tabs[idx]) stamp.textContent = tabs[idx].querySelector("b").textContent;
+    started = performance.now();
+  }
+
+  function tick(now) {
+    var p = Math.min(1, (now - started) / DUR2);
+    var bar = tabs[idx] && tabs[idx].querySelector(".tbar i");
+    if (bar) bar.style.setProperty("--p", String(p));
+    if (p >= 1 && !paused) { show(idx + 1); }
+    raf = requestAnimationFrame(tick);
+  }
+
+  tabs.forEach(function (t, n) {
+    t.addEventListener("click", function () { show(n); });
+    t.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        var next = (n + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        show(next);
+        tabs[next].focus();
+      }
+    });
+    t.addEventListener("mouseenter", function () { paused = true; });
+    t.addEventListener("mouseleave", function () { paused = false; started = performance.now(); });
+  });
+
+  if (reel) {
+    reel.addEventListener("mouseenter", function () { paused = true; });
+    reel.addEventListener("mouseleave", function () { paused = false; started = performance.now(); });
+  }
+
+  if (tabs.length) {
+    show(0);
+    if (reduce) {
+      tabs.forEach(function (t) { var b = t.querySelector(".tbar i"); if (b) b.style.setProperty("--p", "1"); });
+    } else {
+      raf = requestAnimationFrame(tick);
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) { paused = true; }
+        else { paused = false; started = performance.now(); }
+      });
+    }
+  }
+
+  /* copy the brew command */
+  document.querySelectorAll(".copy-cmd").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var text = btn.getAttribute("data-copy") || btn.textContent.trim();
+      var done = function () {
+        btn.classList.add("is-copied");
+        var code = btn.querySelector("code");
+        var old = code.textContent;
+        code.textContent = "Copied";
+        setTimeout(function () { code.textContent = old; btn.classList.remove("is-copied"); }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, done);
+      } else { done(); }
+    });
+  });
+})();
+</script>
+</body>
+</html>

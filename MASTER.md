@@ -13,15 +13,16 @@ Validated theses (paint pipeline, Dec 2026):
   offset.
 - **Visual thesis (settings windows), "The Paste-up":** sections are
   newsprint clippings laid on the paste desk — the paper's own pressed tone
-  as the desk, each section its own lifted paper block with a small printed
+  as the desk, each section its own flat paper block with a small printed
   header, native controls on the paper. The front-page panel (InkwellPanel.swift) keeps its
   own flat-sheet look; the settings windows are the paste-up of the same
-  brand.
+  brand. The one Settings window is fixed at 840 × 720 with a close button
+  only — no minimize, zoom, resize or sidebar toggle (AHIG).
 
 Allowed patterns (the deliberate devices): paper ground, blackletter
 nameplate, mono kickers, hairline rules, dot leaders, stamps, numbered
-items, form-box fields, clipped paper blocks with lift shadows and ±0.3°
-tilt, a pressed-paper desk behind settings only.
+items, form-box fields, flat ruled paper blocks with no shadow and no tilt,
+a pressed-paper desk behind settings only.
 
 ## Tokens
 
@@ -69,14 +70,14 @@ section head to first row 12 · caption offset 4.
 
 ### Radii
 
-Window 9 · clip 4 · buttons and fields 5–6 · stamp 2.
+Window 9 · clip 3 · buttons and fields 5–6 · stamp 2.
 
 ### Elevation
 
-The paper lies flat (panel: no shadows). On the paste desk only, a clip
-lifts: shadow 1 = black 20%, radius 8, y 3; shadow 2 = black 10%, radius 2,
-y 1. Soft, so it reads as paper thickness on the light desk, never as a
-drop shadow. Nothing else casts anything.
+Nothing is elevated: no shadows anywhere, panel or settings. A settings
+section is a flat paper block, separated from the desk by a 1 pt hairline
+rule at 50% `rule`, not by depth. A press fills with the pressed ground;
+that is the only change of plane.
 
 ### Motion
 
@@ -90,12 +91,48 @@ drop shadow. Nothing else casts anything.
 ## Base components
 
 - **Masthead** — the broadsheet header: blackletter nameplate in ink on the
-  paper (Settings 40 pt, panel 32 pt), a thick–thin rule, the topic and
-  dateline row beneath, and Pro as a tilted red rubber stamp. Never a dark
-  band. In the settings windows it sits in the first paper clip, tilted
-  −0.35°; the menu-bar panel wears it directly on its ground.
-- **Desk clip** — a paper block: mono kicker over a hairline, rows inside,
-  optional italic footer; tilt −0.3° or +0.3°, alternating; never more.
+  paper (Settings 40 pt, panel 64 pt), a thick–thin rule, the topic and
+  dateline row beneath, and Pro as a tilted red rubber stamp (12 pt on the
+  panel). Never a dark band. In the settings windows it sits in the first
+  flat paper block; the menu-bar panel wears it directly on its ground.
+- **Desk clip** — a flat paper block: mono kicker over a hairline, rows
+  inside, optional italic footer; square, ruled by a 1 pt outline at 50%
+  `rule`, no shadow and no tilt.
+- **Theme panel** — the paper window's left panel: mono kicker over a
+  hairline, themes, fonts and scenes as printed lists with square bullets
+  (hollow off, inked on), Apply at the foot. It folds to a 46 pt rail and
+  remembers that. A cream page tab (44 × 96) rides its trailing edge, 14 pt
+  over the paper, floored with a 1 pt rule; its chevron points right when
+  folded and flips left when open. Never a strip of pop-up menus.
+- **Option card** — the menu-bar panel's "Inkwell hub" grid: 3 × 2,
+  icon over a one- or two-word label, key or count set mono under it. Flat
+  ground, 1 pt rule at 50%, pressed ground on hover; the full sentence is
+  the accessibility label. Read keeps the one ink-filled button above the
+  grid.
+- **Icon button** — the panel's footer: gear (Settings), detach/attach
+  (desktop window), info (About), power (Quit). No words on screen; a paper
+  tooltip on hover and the accessibility name carry them, and the shortcuts
+  are unchanged.
+- **Tooltip** — a separate borderless window that never takes the mouse: one
+  line of serif 11 on the paper ground inside a 4 pt radius and a 1 pt
+  `rule`. It appears 650 ms after the pointer enters a card or icon, 6 pt
+  under it (above when there is no room), and leaves with the pointer. Never
+  SwiftUI's `.help`: its help tag resets SwiftUI's hover tracking and makes
+  the control flash.
+- **Desktop window** — the front page detached from the menu bar: a fixed
+  340 pt sheet of newsprint with a transparent, title-less title bar, close
+  only (no minimise, zoom or resize), the paper as the window ground and no
+  bubble tail or outline. It opens where the panel was, can be dragged
+  anywhere by its paper, and keeps its place for the rest of the run. The
+  footer's attach button — or View ▸ Attach to Menu Bar — hangs it back
+  under the icon. The same content, one window instead of two.
+- **Names for assistive tech** — every control has one: text buttons from
+  their titles, icon-only buttons from an explicit `.accessibilityLabel`,
+  cards from the full action sentence, choices from the setting's name plus
+  its value. Tooltipped cards and icon buttons drive their hover with the
+  AppKit `HoverTracker` background and the shared paper tooltip window,
+  never SwiftUI's `.onHover` or `.help`: the help tag resets the hover
+  tracking and the control flashes.
 - **Row** — serif 13 label left (caption italic 11 under it), control
   right, 8–12 gap. Hover presses into the paper. With a leader, a dot line
   runs from the name to the value (printed choices read as index entries).
@@ -107,6 +144,12 @@ drop shadow. Nothing else casts anything.
 - **Leader row** — title, dot leader, key/count; hover pressed ground.
 - **Switch / picker** — native macOS controls; settings apply at once.
 - **Stamp** — bordered mono chip, stamp red (stampOnInk on the ink band).
+- **Integration mark** — a service's own glyph from Simple Icons (CC0), inked
+  at 11–12 pt beside its name in a fold header or desk kicker, or reversed
+  out of the accent square on a wire or library card. One colour,
+  `currentColor`, never the brand's palette; a service the set has never
+  carried keeps its printed monogram. The paths are vendored in
+  `lib/brands.js`, so a page read offline still prints them.
 - **Field** — plain text on the field ground, 1 pt `fieldRule` border, serif 13.
 - **Ink button** — the one filled button (ink fill, ground text), for a
   completing action only (Activate, Save).

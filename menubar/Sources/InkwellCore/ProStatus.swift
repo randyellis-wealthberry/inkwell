@@ -38,7 +38,7 @@ public enum ProStatus: Equatable, Sendable {
             switch plan {
             case "subscription": return "Subscription"
             case "lifetime": return major.map { "Lifetime · version \($0)" } ?? "Lifetime"
-            default: return "Complimentary"
+            default: return "Unlocked"
             }
         case .expired: return "Subscription ended"
         case .refused: return "Key not accepted"
@@ -47,23 +47,28 @@ public enum ProStatus: Equatable, Sendable {
         }
     }
 
+    /// The plan as every surface says it. A comp key reads "Unlocked".
+    public var planMenuLabel: String {
+        planLabel
+    }
+
     /// The line in the menu bar menu. It opens the Pro window.
     public var menuTitle: String {
         switch self {
         case .free: return "Get Inkwell Pro…"
         case .expired: return "Inkwell Pro · Subscription ended — Renew…"
         case .upgrade: return "Inkwell Pro · Upgrade to keep your integrations…"
-        default: return "Inkwell Pro · " + planLabel
+        default: return "Inkwell Pro · " + planMenuLabel
         }
     }
 
     /// One sentence for the Pro window and Settings, when there's more to say.
     public var detail: String? {
         switch self {
-        case .free: return "Add a license key to open the five desks, the integrations library and the front-page photo."
+        case .free: return "Add a license key to open your integrations and the front-page photo."
         case .checking: return nil
-        case .active: return "Pro is on: the desks, the integrations library and the front-page photo print with each edition."
-        case .expired: return "Renew to reopen the desks. Your connected accounts are kept."
+        case .active: return "Pro is on: your integrations and the front-page photo print with each edition."
+        case .expired: return "Renew to reopen your integrations. Your connected accounts are kept."
         case .refused: return "Check the key, or paste it again from your receipt email."
         case .upgrade(let licensed, let needed, _):
             let has = licensed.map { "Inkwell \($0)" } ?? "an earlier Inkwell"

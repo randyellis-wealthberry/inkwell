@@ -27,9 +27,17 @@ function normalize(raw) {
     })
 }
 
-function withState(items, connected, limit) {
+// `pin` is the toolkits the paper has desks for. They go on the page even
+// when they fall outside the popular cut, because the page is where a reader
+// connects every app the paper can print.
+function withState(items, connected, limit, pin) {
   const on = connected instanceof Set ? connected : new Set(connected || [])
-  return items.slice(0, limit || MAX).map(i => Object.assign({}, i, { connected: on.has(i.slug) }))
+  const kept = items.slice(0, limit || MAX)
+  for (const slug of pin || []) {
+    const hit = items.find(i => i.slug === slug)
+    if (hit && !kept.includes(hit)) kept.push(hit)
+  }
+  return kept.map(i => Object.assign({}, i, { connected: on.has(i.slug) }))
 }
 
 export { normalize, withState, MAX }
