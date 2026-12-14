@@ -692,25 +692,36 @@ final class InkwellModel {
         commitSettings()
     }
 
-    // MARK: Previewing in the Paper window
+    // MARK: Choosing in the Paper window
 
-    func previewTheme(_ id: String) {
-        guard themeLocks[id] == nil else { return }
-        draftTheme = id
-        hasDraftInFlight = hasDraft
-        showDraft()
+    // A pick on the paper's panel is saved at once, like one in Settings. The
+    // open paper restyles in place first, so the change shows before the
+    // config write and restyle finish.
+    func chooseTheme(_ id: String) {
+        guard id != theme, !isBuilding, themeLocks[id] == nil else { return }
+        theme = id
+        choose()
     }
 
-    func previewFont(_ id: String) {
-        draftFont = id
-        hasDraftInFlight = hasDraft
-        showDraft()
+    func chooseFont(_ id: String) {
+        guard id != font, !isBuilding else { return }
+        font = id
+        choose()
     }
 
-    func previewLook(_ id: String) {
-        draftLook = id
-        hasDraftInFlight = hasDraft
-        showDraft()
+    func chooseLook(_ id: String) {
+        guard id != look, !isBuilding else { return }
+        look = id
+        choose()
+    }
+
+    private func choose() {
+        draftTheme = theme
+        draftFont = font
+        draftLook = look
+        hasDraftInFlight = false
+        if paper.isVisible { showDraft() }
+        commitSettings()
     }
 
     // Settings sets the look at once, like the theme and font.
@@ -731,25 +742,6 @@ final class InkwellModel {
         guard id != look, !isBuilding else { return }
         look = id
         if !hasDraftInFlight { draftLook = id }
-        commitSettings()
-    }
-
-    func revertDraft() {
-        draftTheme = theme
-        draftFont = font
-        draftLook = look
-        hasDraftInFlight = false
-        showDraft()
-    }
-
-    // Saves the previewed theme and font, then restyles the file to match.
-    func applyDraft() {
-        guard hasDraft, !isApplying else { return }
-        theme = draftTheme
-        font = draftFont
-        look = draftLook
-        // Any preview still on its way is for what is being applied now.
-        cancelPreview()
         commitSettings()
     }
 

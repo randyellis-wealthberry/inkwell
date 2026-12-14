@@ -2,9 +2,10 @@ import InkwellCore
 import SwiftUI
 
 /// The paper's theme panel, down the left of the window: themes, fonts and
-/// scenes as printed lists instead of a strip of pop-up menus, with Apply at
-/// the foot. It folds to a narrow rail when the paper is what you want to
-/// look at, and remembers that across windows.
+/// scenes as printed lists instead of a strip of pop-up menus. A pick is
+/// saved and shown at once; there is nothing to apply. It folds to a narrow
+/// rail when the paper is what you want to look at, and remembers that
+/// across windows.
 struct PaperSidebar: View {
     let model: InkwellModel
     /// Told whenever the panel folds, so the window can give the width back.
@@ -93,26 +94,26 @@ struct PaperSidebar: View {
             row(
                 title: theme.name,
                 note: locked.map { "\($0) more \($0 == 1 ? "morning" : "mornings") to unlock" },
-                selected: model.draftTheme == theme.id,
-                enabled: locked == nil
+                selected: model.theme == theme.id,
+                enabled: locked == nil && !model.isBuilding
             ) {
-                model.previewTheme(theme.id)
+                model.chooseTheme(theme.id)
             }
         }
     }
 
     private var fontRows: some View {
         ForEach(InkwellFont.all) { font in
-            row(title: font.name, selected: model.draftFont == font.id) {
-                model.previewFont(font.id)
+            row(title: font.name, selected: model.font == font.id, enabled: !model.isBuilding) {
+                model.chooseFont(font.id)
             }
         }
     }
 
     private var styleRows: some View {
         ForEach(PaperLook.all) { look in
-            row(title: look.name, selected: model.draftLook == look.id) {
-                model.previewLook(look.id)
+            row(title: look.name, selected: model.look == look.id, enabled: !model.isBuilding) {
+                model.chooseLook(look.id)
             }
         }
     }
@@ -163,23 +164,7 @@ struct PaperSidebar: View {
                         .font(PaperType.serif(11).italic())
                         .foregroundStyle(Paper.inkFaint)
                 }
-            } else if model.hasDraft {
-                HStack(spacing: 8) {
-                    Text("Previewing")
-                        .font(PaperType.serif(11).italic())
-                        .foregroundStyle(Paper.inkFaint)
-                    Spacer(minLength: 4)
-                    Button("Revert") { model.revertDraft() }
-                        .buttonStyle(.plain)
-                        .font(PaperType.serif(11.5))
-                        .foregroundStyle(Paper.inkSoft)
-                }
             }
-
-            InkActionButton(title: model.isApplying ? "Applying…" : "Apply theme") {
-                model.applyDraft()
-            }
-            .disabled(!model.hasDraft || model.isApplying || model.isBuilding)
 
             HStack(spacing: 8) {
                 Button {
